@@ -38,6 +38,17 @@ public sealed class SurveyDefinition
         versions.Add(CreateDraft(1, title, schema));
     }
 
+    // Rehydration is restricted to the persistence assembly; HTTP callers use draft commands.
+    internal SurveyDefinition(Guid id, IEnumerable<SurveyVersionSnapshot> storedVersions)
+    {
+        Id = id;
+        versions.AddRange(storedVersions.OrderBy(v => v.Number)
+            .Select(v => v with { Schema = CopySchema(v.Schema) }));
+        if (versions.Count == 0 || versions.Count(v => v.Status == SurveyVersionStatus.Draft) > 1 ||
+            versions.Count(v => v.Status == SurveyVersionStatus.Published) > 1)
+            throw new InvalidOperationException("Stored survey lifecycle is inconsistent.");
+    }
+
     /// <summary>Edits only a draft, retaining its identity and version number.</summary>
     public void EditDraft(Guid versionId, string title, JsonElement schema)
     {

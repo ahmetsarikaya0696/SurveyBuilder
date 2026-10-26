@@ -4,7 +4,8 @@ Form.io.js üzerine kurulan, ASP.NET MVC yönetim ekranında anket tasarlamak ve
 Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altyapısı.
 
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
-.NET versiyon yaşam döngüsü modeli eklendi. API, veritabanı, yetkilendirme ve raporlama henüz uygulanmadı.
+.NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
+HTTP/MVC/Blazor uçtan uca entegrasyonu, yetkilendirme ve raporlama henüz tamamlanmadı.
 
 ## Kaynak ve bakım yaklaşımı
 
@@ -110,8 +111,11 @@ dotnet run --project dotnet/Survey.Core.Tests
 ```
 
 Test yürütücüsü harici test paketi gerektirmez ve başarısızlıkta sıfır olmayan kodla çıkar.
-Bu model henüz EF Core'a bağlanmadı. Veritabanı entegrasyonu; transaction, optimistic
-concurrency, cevap tablosu ve benzersiz gönderim kısıtlarını ayrıca uygulamalıdır.
+Model `Survey.Persistence` üzerinden EF Core’a bağlandı; testler için aşağıdaki komutu da çalıştırın:
+
+```sh
+dotnet run --project dotnet/Survey.Persistence.Tests
+```
 
 ## Sunucu şema ve cevap sözleşmesi
 
@@ -137,13 +141,35 @@ sözleşmesi dönüşümü ve yöneticiye uyumsuz ayarları bildiren ekran henü
 Bilinmeyen kuralları sessizce silerek yayınlamayın; anketin anlamını değiştirebilir.
 Cevap metinlerini HTML olarak render etmeyin; çıktı encoding host uygulamanın sorumluluğudur.
 
+## EF Core kalıcılığı ve cevap kaydı
+
+`SurveyService`, `IDbContextFactory<SurveyDbContext>` kullanır; repository katmanı yoktur.
+Host, factory’yi `UseSqlServer(connectionString)` ile kaydeder. Her komut yeni context
+ve tek `SaveChangesAsync` kullanır; ilişkisel transaction tüm değişiklikleri birlikte kaydeder.
+
+- `CreateAsync`, `EditDraftAsync`, `PublishAsync`, `StartRevisionAsync`, `CloseAsync`, `GetAsync` hazır.
+- Yönetim komutlarına `StoredSurvey.Revision` geri gönderilir. Eski token veya kayıt sırasında
+  yarışan değişiklik `DbUpdateConcurrencyException` üretir; host bunu 409’a çevirmelidir.
+- `SubmitAsync` şemayı veritabanındaki sürümden yükler ve cevapları doğrular. İstemciden şema almaz.
+- Politika: **kullanıcı başına, sürüm başına tek cevap**. Aynı JSON cevabının tekrarı aynı makbuzu
+  döndürür; farklı cevap reddedilir. Kapanış sonrasında da önceki başarılı gönderimin makbuzu alınabilir.
+- Cevap eklenmesi de anket concurrency token’ını değiştirir. Kapanışla yarışan kayıt atomik olarak
+  geri alınır. Bu tercih aynı ankete yoğun eşzamanlı gönderimde çakışma yaratabilir; host kontrollü
+  tekrar denemeli. Çift gönderim yarışında benzersiz indeks de `DbUpdateException` üretebilir.
+- `subjectId` yalnızca sunucunun doğruladığı kimlikten gelmelidir. Anket erişim kontrolü host’a aittir.
+  SQL Server’da kimlik karşılaştırması binary collation kullanır; baş/son boşluk kabul edilmez.
+
+Testler gerçek SQLite ilişkisel veritabanında çalışır; EF InMemory kullanılmaz. SQL Server DDL
+üretimi ayrıca doğrulanır; canlı SQL Server bağlantısıyla migration/transaction testi henüz yapılmadı.
+Veritabanı tablolarına doğrudan yazma bu servis kurallarını atlayabilir; uygulama yazımları servis üzerinden yürütülmelidir.
+
 ## Üretim öncesi zorunlu sonraki işler
 
-1. **Kalıcılık:** tamamlanan yayınlama modelinin EF Core eşlemesi, `AnketCevap`, transaction ve concurrency kontrolü.
+1. **Kalıcılık doğrulaması:** EF Core eşlemesi ve cevap servisi tamamlandı; SQL Server üzerinde migration ve eşzamanlılık testi yapılmalı.
 2. **Şema entegrasyonu:** tamamlanan dar sunucu sözleşmesini Builder kaydetme/yayınlama akışına bağlama; desteklenmeyen ayarları yöneticiye gösterme.
 3. **Cevap entegrasyonu:** tamamlanan doğrulayıcıyı sunucudan yüklenen versiyonla kayıt endpoint’ine bağlama. Koşullu sorular henüz desteklenmez.
 4. **Erişim:** yönetici yetkisi, anket erişim politikası, cookie kullanılıyorsa antiforgery,
-   cevap sahibini sunucu oturumundan belirleme ve idempotency/benzersiz kayıt kontrolü.
+   cevap sahibini sunucu oturumundan belirleme; servisteki tekrar gönderim kontrolünü HTTP hata/tekrar deneme akışına bağlama.
 5. **Entegrasyon:** gerçek MVC kaydetme endpoint'i ve .NET 8 Blazor örneği; tarayıcı uçtan uca testleri.
 6. Şık başına açıklama, koşullu sorular, tam Türkçe çeviri ve erişilebilirlik doğrulaması.
 
