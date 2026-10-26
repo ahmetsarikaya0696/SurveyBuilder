@@ -113,13 +113,35 @@ Test yürütücüsü harici test paketi gerektirmez ve başarısızlıkta sıfı
 Bu model henüz EF Core'a bağlanmadı. Veritabanı entegrasyonu; transaction, optimistic
 concurrency, cevap tablosu ve benzersiz gönderim kısıtlarını ayrıca uygulamalıdır.
 
+## Sunucu şema ve cevap sözleşmesi
+
+`SurveyContract.ValidateSchema` ve `ValidateAnswers` eklendi. Yayınlama örneği:
+
+```csharp
+survey.Publish(draftId, SurveyContract.ValidateSchema);
+// publishedVersion sunucudan yüklenir; istek gövdesinden şema alınmaz.
+SurveyContract.ValidateAnswers(publishedVersion.Schema, answers);
+```
+
+Desteklenen türler: `textfield`, `textarea`, `radio`, `selectboxes`, `container`.
+Zorunluluk, metin uzunluğu, seçenek üyeliği, boolean seçimler, iç içe zorunlu alanlar,
+bilinmeyen alanlar ve tekrar eden JSON özellikleri doğrulanır. Sınırlar: 256 KiB JSON,
+200 bileşen, beş container seviyesi, soru başına 100 şık ve metinde 10.000 karakter.
+API ayrıca JSON parse edilmeden önce request boyutunu ve derinliğini sınırlandırmalıdır.
+
+**Bu dar bir sunucu sözleşmesidir; genel Form.io şema doğrulayıcısı değildir.**
+`createChoiceWithComment` çıktısı ortak fixture ile iki dilde test edilir. Ham Form.io
+Builder çıktısındaki ek özellikler otomatik kabul edilmez: desteklenmeyen özellikler,
+JavaScript, koşullar, rich text ve uzaktan veri ayarları reddedilir. Builder → sunucu
+sözleşmesi dönüşümü ve yöneticiye uyumsuz ayarları bildiren ekran henüz yapılmadı.
+Bilinmeyen kuralları sessizce silerek yayınlamayın; anketin anlamını değiştirebilir.
+Cevap metinlerini HTML olarak render etmeyin; çıktı encoding host uygulamanın sorumluluğudur.
+
 ## Üretim öncesi zorunlu sonraki işler
 
 1. **Kalıcılık:** tamamlanan yayınlama modelinin EF Core eşlemesi, `AnketCevap`, transaction ve concurrency kontrolü.
-2. **Şema doğrulama:** izin verilen bileşen/özellik listesi, boyut/derinlik sınırları,
-   benzersiz anahtarlar; custom JavaScript, uzaktan veri kaynakları, HTML ve URL davranışlarını sınırlama.
-3. **Cevap doğrulama:** kullanıcıdan gelen şemayı kabul etmeyin; versiyonu sunucudan yükleyip
-   tip, seçenek üyeliği, zorunluluk, uzunluk ve görünürlük kurallarını doğrulayın.
+2. **Şema entegrasyonu:** tamamlanan dar sunucu sözleşmesini Builder kaydetme/yayınlama akışına bağlama; desteklenmeyen ayarları yöneticiye gösterme.
+3. **Cevap entegrasyonu:** tamamlanan doğrulayıcıyı sunucudan yüklenen versiyonla kayıt endpoint’ine bağlama. Koşullu sorular henüz desteklenmez.
 4. **Erişim:** yönetici yetkisi, anket erişim politikası, cookie kullanılıyorsa antiforgery,
    cevap sahibini sunucu oturumundan belirleme ve idempotency/benzersiz kayıt kontrolü.
 5. **Entegrasyon:** gerçek MVC kaydetme endpoint'i ve .NET 8 Blazor örneği; tarayıcı uçtan uca testleri.
@@ -133,7 +155,7 @@ varsayımıyla güvenmeyin.
 ## Test ve commit yaklaşımı
 
 `survey-extensions` kendi test komutuna sahiptir; kök upstream test komutuna eklenmedi.
-Dokuz test, sabitlenmiş Form.io tarayıcı bundle’ını JSDOM içinde yükleyerek builder ve renderer
+JavaScript testleri, sabitlenmiş Form.io tarayıcı bundle’ını JSDOM içinde yükleyerek builder ve renderer
 entegrasyonunu da doğrular. Gerçek tarayıcı görsel/uçtan uca testleri henüz çalıştırılmadı.
 .NET domain testleri yukarıdaki komutla ayrı çalıştırılır.
 Bağımsız builder, Form.io proje ID’si olmadığında `Missing projectId` uyarısı verebilir;

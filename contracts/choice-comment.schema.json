@@ -1,0 +1,87 @@
+{
+  "display": "form",
+  "components": [
+    {
+      "type": "container",
+      "key": "service",
+      "label": "Hizmet?",
+      "input": true,
+      "tree": true,
+      "hideLabel": false,
+      "components": [
+        {
+          "type": "radio",
+          "key": "selection",
+          "label": "Hizmet?",
+          "input": true,
+          "values": [
+            {
+              "label": "Evet",
+              "value": "yes"
+            },
+            {
+              "label": "Hayır",
+              "value": "no"
+            }
+          ],
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textarea",
+          "key": "comment",
+          "label": "Açıklamanız",
+          "input": true,
+          "rows": 3,
+          "editor": "",
+          "validate": {
+            "required": true,
+            "maxLength": 20
+          }
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "key": "features",
+      "label": "Özellikler",
+      "input": true,
+      "tree": true,
+      "hideLabel": false,
+      "components": [
+        {
+          "type": "selectboxes",
+          "key": "selection",
+          "label": "Özellikler",
+          "input": true,
+          "values": [
+            {
+              "label": "Hız",
+              "value": "speed"
+            },
+            {
+              "label": "Kalite",
+              "value": "quality"
+            }
+          ],
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textarea",
+          "key": "comment",
+          "label": "Açıklamanız",
+          "input": true,
+          "rows": 3,
+          "editor": "",
+          "validate": {
+            "required": false,
+            "maxLength": 2000
+          }
+        }
+      ]
+    }
+  ]
+}

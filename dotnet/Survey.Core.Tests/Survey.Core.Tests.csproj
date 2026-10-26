@@ -7,4 +7,5 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Survey.Core/Survey.Core.csproj" /></ItemGroup>
+  <ItemGroup><None Include="../../contracts/choice-comment.schema.json" Link="choice-comment.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

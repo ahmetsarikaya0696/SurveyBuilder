@@ -1,0 +1,222 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Survey.Core;
+
+/// <summary>
+/// Validates the deliberately small server contract: text, choices and containers.
+/// Unsupported Form.io settings fail closed, including scripts, HTML, remote data and conditions.
+/// Raw builder output must be mapped to this contract before publication; do not strip unknown rules silently.
+/// </summary>
+public static partial class SurveyContract
+{
+    private const int MaxBytes = 262144;
+    private const int MaxComponents = 200;
+
+    /// <summary>Rejects unsupported or ambiguous schemas before they can be published.</summary>
+    public static void ValidateSchema(JsonElement schema)
+    {
+        CheckSize(schema);
+        Object(schema, "$", "display", "components");
+        if (Text(schema, "display", "$") != "form") Fail("$.display", "Only form display is supported.");
+        var count = 0;
+        Components(Required(schema, "components", "$"), "$", 0, ref count);
+    }
+
+    /// <summary>
+    /// Validates answers against a trusted stored version, never a schema supplied with the response.
+    /// Unknown fields, choice values and incorrect JSON types are rejected.
+    /// </summary>
+    public static void ValidateAnswers(JsonElement publishedSchema, JsonElement answers)
+    {
+        ValidateSchema(publishedSchema);
+        CheckSize(answers);
+        Answers(publishedSchema.GetProperty("components"), answers, "$answers");
+    }
+
+    private static void Components(JsonElement components, string path, int depth, ref int count)
+    {
+        if (depth > 5) Fail(path, "Container nesting exceeds five levels.");
+        if (components.ValueKind != JsonValueKind.Array) Fail(path, "Components must be an array.");
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var component in components.EnumerateArray())
+        {
+            if (++count > MaxComponents) Fail(path, "Too many components.");
+            Object(component, path, "type", "key", "label", "input", "validate", "components",
+                "tree", "hideLabel", "values", "rows", "editor");
+            var key = Text(component, "key", path);
+            Identifier(key, path);
+            if (!keys.Add(key)) Fail(path, "Duplicate component key.");
+            var childPath = $"{path}.{key}";
+            var type = Text(component, "type", childPath);
+            if (type is not ("container" or "textfield" or "textarea" or "radio" or "selectboxes"))
+                Fail(childPath, "Unsupported component type.");
+            PlainText(Text(component, "label", childPath), childPath);
+            if (Required(component, "input", childPath).ValueKind != JsonValueKind.True)
+                Fail(childPath, "Input must be true.");
+            OptionalBoolean(component, "hideLabel", childPath);
+            if (type == "container")
+            {
+                Forbid(component, childPath, "validate", "values", "rows", "editor");
+                if (Required(component, "tree", childPath).ValueKind != JsonValueKind.True)
+                    Fail(childPath, "Container tree must be true.");
+                Components(Required(component, "components", childPath), childPath, depth + 1, ref count);
+                continue;
+            }
+            Forbid(component, childPath, "components", "tree");
+            if (component.TryGetProperty("validate", out var validation))
+            {
+                Object(validation, childPath, "required", "minLength", "maxLength");
+                OptionalBoolean(validation, "required", childPath);
+                var min = Length(validation, "minLength", 0, childPath);
+                var max = Length(validation, "maxLength", 10000, childPath);
+                if (min > max) Fail(childPath, "Minimum length exceeds maximum length.");
+                if (type is "radio" or "selectboxes") Forbid(validation, childPath, "minLength", "maxLength");
+            }
+            if (type is "radio" or "selectboxes")
+            {
+                Forbid(component, childPath, "rows", "editor");
+                var values = Required(component, "values", childPath);
+                if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() is < 2 or > 100)
+                    Fail(childPath, "Provide between two and 100 choices.");
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var choice in values.EnumerateArray())
+                {
+                    Object(choice, childPath, "label", "value");
+                    var value = Text(choice, "value", childPath);
+                    Identifier(value, childPath);
+                    if (!seen.Add(value)) Fail(childPath, "Duplicate choice value.");
+                    PlainText(Text(choice, "label", childPath), childPath);
+                }
+            }
+            else
+            {
+                Forbid(component, childPath, "values");
+                if (type == "textfield") Forbid(component, childPath, "rows", "editor");
+                if (component.TryGetProperty("editor", out var editor) &&
+                    (editor.ValueKind != JsonValueKind.String || editor.GetString() != ""))
+                    Fail(childPath, "Rich text editors are unsupported.");
+                if (component.TryGetProperty("rows", out var rows) &&
+                    (rows.ValueKind != JsonValueKind.Number || !rows.TryGetInt32(out var number) || number is < 1 or > 20))
+                    Fail(childPath, "Rows must be between one and 20.");
+            }
+        }
+    }
+
+    private static void Answers(JsonElement components, JsonElement answers, string path)
+    {
+        var fields = components.EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
+        Object(answers, path, fields.Keys.ToArray());
+        foreach (var (key, field) in fields)
+        {
+            var childPath = $"{path}.{key}";
+            var type = field.GetProperty("type").GetString();
+            answers.TryGetProperty(key, out var value);
+            var missing = value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null;
+            if (type == "container")
+            {
+                // Missing containers must still enforce required children.
+                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath);
+                continue;
+            }
+            field.TryGetProperty("validate", out var validation);
+            var required = validation.ValueKind == JsonValueKind.Object &&
+                validation.TryGetProperty("required", out var requiredValue) && requiredValue.GetBoolean();
+            if (missing) { if (required) Fail(childPath, "Answer is required."); continue; }
+            if (type == "selectboxes")
+            {
+                var choices = field.GetProperty("values").EnumerateArray().Select(c => c.GetProperty("value").GetString()!).ToArray();
+                Object(value, childPath, choices);
+                var selected = false;
+                foreach (var choice in value.EnumerateObject())
+                {
+                    if (choice.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        Fail(childPath, "Choice selections must be booleans.");
+                    selected |= choice.Value.GetBoolean();
+                }
+                if (required && !selected) Fail(childPath, "Select at least one choice.");
+                continue;
+            }
+            if (value.ValueKind != JsonValueKind.String) Fail(childPath, "Answer must be a string.");
+            var text = value.GetString()!;
+            if (required && string.IsNullOrWhiteSpace(text)) Fail(childPath, "Answer is required.");
+            if (type == "radio")
+            {
+                if (text.Length != 0 && !field.GetProperty("values").EnumerateArray().Any(c => c.GetProperty("value").GetString() == text))
+                    Fail(childPath, "Unknown choice value.");
+            }
+            else
+            {
+                var min = Length(validation, "minLength", 0, childPath);
+                var max = Length(validation, "maxLength", 10000, childPath);
+                if (text.Length > max || (text.Length > 0 && text.Length < min))
+                    Fail(childPath, "Answer length is outside allowed bounds.");
+            }
+        }
+    }
+
+    private static readonly JsonElement EmptyObject = JsonSerializer.SerializeToElement(new { });
+
+    private static void CheckSize(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Undefined || Encoding.UTF8.GetByteCount(json.GetRawText()) > MaxBytes)
+            Fail("$", "JSON exceeds the 256 KiB limit or is undefined.");
+    }
+
+    private static void Object(JsonElement value, string path, params string[] allowed)
+    {
+        if (value.ValueKind != JsonValueKind.Object) Fail(path, "Expected a JSON object.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in value.EnumerateObject())
+            if (!seen.Add(property.Name) || !allowed.Contains(property.Name, StringComparer.Ordinal))
+                Fail(path, $"Duplicate or unsupported property: {property.Name}.");
+    }
+
+    private static void Forbid(JsonElement value, string path, params string[] names)
+    {
+        foreach (var name in names)
+            if (value.TryGetProperty(name, out _)) Fail(path, $"Property {name} is not valid for this component.");
+    }
+
+    private static JsonElement Required(JsonElement value, string name, string path) =>
+        value.TryGetProperty(name, out var result) ? result : throw new ArgumentException($"{path}: Missing {name}.");
+
+    private static string Text(JsonElement value, string name, string path)
+    {
+        var result = Required(value, name, path);
+        if (result.ValueKind != JsonValueKind.String) Fail(path, $"{name} must be a string.");
+        return result.GetString()!;
+    }
+
+    private static void OptionalBoolean(JsonElement value, string name, string path)
+    {
+        if (value.TryGetProperty(name, out var result) && result.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            Fail(path, $"{name} must be a boolean.");
+    }
+
+    private static int Length(JsonElement validation, string name, int fallback, string path)
+    {
+        if (validation.ValueKind != JsonValueKind.Object || !validation.TryGetProperty(name, out var value)) return fallback;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number is < 0 or > 10000)
+            throw new ArgumentException($"{path}: {name} must be an integer between zero and 10000.");
+        return number;
+    }
+
+    private static void PlainText(string text, string path)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2000 || text.Contains('<') || text.Contains('>'))
+            Fail(path, "Labels must contain plain text, at most 2000 characters.");
+    }
+
+    private static void Identifier(string key, string path)
+    {
+        if (key.Length > 100 || !SafeKey().IsMatch(key) || key is "constructor" or "prototype" or "__proto__")
+            Fail(path, "Invalid stable identifier.");
+    }
+
+    [GeneratedRegex("^[a-zA-Z][a-zA-Z0-9_]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex SafeKey();
+
+    private static void Fail(string path, string message) => throw new ArgumentException($"{path}: {message}");
+}

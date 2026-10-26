@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Survey.Core;
 
 var count = 0;
@@ -55,6 +56,71 @@ Run("schema outlives caller document and snapshots cannot mutate aggregate", () 
     snapshots[0] = snapshots[0] with { Title = "Changed" };
     Equal("Original", survey.Versions[0].Title);
 });
+Run("JavaScript generated schema and both choice answer modes pass", () =>
+{
+    SurveyContract.ValidateSchema(ContractSchema());
+    SurveyContract.ValidateAnswers(ContractSchema(), ValidAnswers());
+    var survey = new SurveyDefinition("Contract", ContractSchema());
+    survey.Publish(survey.Versions[0].Id, SurveyContract.ValidateSchema);
+});
+Run("schema rejects scripts, conditions, remote data and markup", () =>
+{
+    foreach (var property in new[] { "customConditional", "calculateValue", "logic", "data", "conditional", "html" })
+    {
+        var schema = JsonNode.Parse(ContractSchema().GetRawText())!;
+        schema["components"]![0]![property] = "untrusted";
+        Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(schema)));
+    }
+    var markup = JsonNode.Parse(ContractSchema().GetRawText())!;
+    markup["components"]![0]!["label"] = "<img src=x>";
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(markup)));
+});
+Run("schema rejects duplicate keys and duplicate JSON properties", () =>
+{
+    var schema = JsonNode.Parse(ContractSchema().GetRawText())!;
+    schema["components"]![1]!["key"] = "service";
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(schema)));
+    using var duplicate = JsonDocument.Parse("{\"display\":\"form\",\"display\":\"form\",\"components\":[]}");
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(duplicate.RootElement));
+});
+Run("answers reject missing nested required fields, unknown fields and wrong types", () =>
+{
+    foreach (var json in new[]
+    {
+        "{}",
+        "{\"service\":{\"selection\":\"yes\",\"comment\":\"ok\",\"extra\":1}}",
+        "{\"service\":{\"selection\":\"unknown\",\"comment\":\"ok\"}}",
+        "{\"service\":{\"selection\":7,\"comment\":\"ok\"}}",
+        "{\"service\":{\"selection\":\"yes\",\"comment\":\"This exceeds twenty characters\"}}"
+    })
+    {
+        using var answers = JsonDocument.Parse(json);
+        Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(ContractSchema(), answers.RootElement));
+    }
+});
+Run("checkboxes reject string booleans, unknown options and no selection", () =>
+{
+    foreach (var selections in new[] { "{\"speed\":\"true\"}", "{\"unknown\":true}", "{\"speed\":false}", "[]" })
+    {
+        var answers = JsonNode.Parse(ValidAnswers().GetRawText())!;
+        answers["features"]!["selection"] = JsonNode.Parse(selections);
+        Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(ContractSchema(), JsonSerializer.SerializeToElement(answers)));
+    }
+});
+Run("schema and answers enforce size and component limits", () =>
+{
+    var schema = JsonNode.Parse(ContractSchema().GetRawText())!;
+    var components = schema["components"]!.AsArray();
+    var template = components[0]!.DeepClone();
+    for (var i = 0; i < 200; i++)
+    {
+        var field = template.DeepClone(); field["key"] = "question" + i; components.Add(field);
+    }
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(schema)));
+    var answers = JsonNode.Parse(ValidAnswers().GetRawText())!;
+    answers["service"]!["comment"] = new string('x', 262145);
+    Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(ContractSchema(), JsonSerializer.SerializeToElement(answers)));
+});
 Console.WriteLine($"Passed {count} domain tests.");
 
 void Run(string name, Action test) { test(); count++; Console.WriteLine($"PASS {name}"); }
@@ -69,3 +135,14 @@ static void Throws<T>(Action action) where T : Exception
     try { action(); } catch (T) { return; }
     throw new Exception($"Expected {typeof(T).Name}.");
 }
+
+static JsonElement ContractSchema()
+{
+    using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "choice-comment.schema.json")));
+    return document.RootElement.Clone();
+}
+static JsonElement ValidAnswers() => JsonSerializer.SerializeToElement(new
+{
+    service = new { selection = "yes", comment = "İyi" },
+    features = new { selection = new { speed = true, quality = false }, comment = "" }
+});
