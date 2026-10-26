@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anket oluşturma ve cevaplama</title>
+  <link rel="stylesheet" href="../node_modules/@formio/js/dist/formio.full.min.css">
+  <style>body{margin:2rem auto;max-width:1100px;padding:0 1rem}section{margin:2rem 0}pre{white-space:pre-wrap}button{margin:.4rem}</style>
+</head>
+<body>
+  <h1>Anket oluşturma ve cevaplama</h1>
+  <p>Bu örnek yalnızca tarayıcı belleğinde çalışır. Veriler sunucuya kaydedilmez.</p>
+  <section aria-label="Anket tasarımcısı"><div id="builder"></div></section>
+  <button id="preview" type="button">Cevaplama önizlemesini yenile</button>
+  <section aria-label="Anket cevaplama"><div id="renderer"></div></section>
+  <button id="answers" type="button">Cevap JSON'unu göster</button>
+  <pre id="result" role="status"></pre>
+  <script src="../node_modules/@formio/js/dist/formio.full.min.js"></script>
+  <script type="module">
+    import { createChoiceWithComment } from '../src/schema.js';
+    import { createSurveyInterop } from '../src/interop.js';
+    const api = createSurveyInterop(window.Formio);
+    const builder = document.getElementById('builder');
+    const renderer = document.getElementById('renderer');
+    const output = document.getElementById('result');
+    const previewButton = document.getElementById('preview');
+    const answersButton = document.getElementById('answers');
+    async function preview() {
+      previewButton.disabled = answersButton.disabled = true;
+      try {
+        const schema = await api.getSchema(builder);
+        await api.dispose(renderer);
+        await api.mountRenderer(renderer, schema);
+        output.textContent = '';
+      } catch (error) { output.textContent = error.message; }
+      finally { previewButton.disabled = answersButton.disabled = false; }
+    }
+    try {
+      await api.mountBuilder(builder, { display: 'form', components: [createChoiceWithComment({
+        key: 'service', label: 'Hizmetten memnun musunuz?', required: true,
+        choices: [{ label: 'Evet', value: 'yes' }, { label: 'Hayır', value: 'no' }],
+      })] });
+      await preview();
+      previewButton.addEventListener('click', preview);
+      answersButton.addEventListener('click', async () => {
+        try { output.textContent = JSON.stringify(await api.getAnswers(renderer), null, 2); }
+        catch (error) { output.textContent = error.message; }
+      });
+    } catch (error) { output.textContent = error.message; }
+  </script>
+</body>
+</html>
