@@ -4,7 +4,7 @@ Form.io.js üzerine kurulan, ASP.NET MVC yönetim ekranında anket tasarlamak ve
 Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altyapısı.
 
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
-.NET API, veritabanı, yetkilendirme, sunucu doğrulaması ve raporlama henüz uygulanmadı.
+.NET versiyon yaşam döngüsü modeli eklendi. API, veritabanı, yetkilendirme ve raporlama henüz uygulanmadı.
 
 ## Kaynak ve bakım yaklaşımı
 
@@ -98,9 +98,24 @@ fonksiyonunu, ardından `module.DisposeAsync()` çağırmalı. Server bağlantı
 API gönderimi, hata gösterimi ve tekrar gönderim kararı uygulamanın sorumluluğundadır.
 Adaptör Form.io backend'ine cevap göndermez; JSON şemasını doğrudan render eder.
 
+## .NET 8 yayınlama modeli
+
+`dotnet/Survey.Core` bağımlılıksız domain kütüphanesidir. `SurveyDefinition` tek taslak,
+yayımlanan sürümün değişmezliği ve yeni yayın sırasında eski sürümün kapanmasını sağlar.
+Başlık ve JSON her versiyonda saklanır; cevaplar versiyon kimliğine bağlanmalıdır.
+`Publish` zorunlu bir sunucu şema doğrulayıcısı alır; doğrulama hata verirse durum değişmez.
+
+```sh
+dotnet run --project dotnet/Survey.Core.Tests
+```
+
+Test yürütücüsü harici test paketi gerektirmez ve başarısızlıkta sıfır olmayan kodla çıkar.
+Bu model henüz EF Core'a bağlanmadı. Veritabanı entegrasyonu; transaction, optimistic
+concurrency, cevap tablosu ve benzersiz gönderim kısıtlarını ayrıca uygulamalıdır.
+
 ## Üretim öncesi zorunlu sonraki işler
 
-1. **Yayınlama:** `Anket`, `AnketVersiyon`, `AnketCevap` modeli; yayımlanan şema değişmezliği.
+1. **Kalıcılık:** tamamlanan yayınlama modelinin EF Core eşlemesi, `AnketCevap`, transaction ve concurrency kontrolü.
 2. **Şema doğrulama:** izin verilen bileşen/özellik listesi, boyut/derinlik sınırları,
    benzersiz anahtarlar; custom JavaScript, uzaktan veri kaynakları, HTML ve URL davranışlarını sınırlama.
 3. **Cevap doğrulama:** kullanıcıdan gelen şemayı kabul etmeyin; versiyonu sunucudan yükleyip
@@ -119,7 +134,8 @@ varsayımıyla güvenmeyin.
 
 `survey-extensions` kendi test komutuna sahiptir; kök upstream test komutuna eklenmedi.
 Dokuz test, sabitlenmiş Form.io tarayıcı bundle’ını JSDOM içinde yükleyerek builder ve renderer
-entegrasyonunu da doğrular. Gerçek tarayıcı görsel/uçtan uca ve .NET testleri henüz çalıştırılmadı.
+entegrasyonunu da doğrular. Gerçek tarayıcı görsel/uçtan uca testleri henüz çalıştırılmadı.
+.NET domain testleri yukarıdaki komutla ayrı çalıştırılır.
 Bağımsız builder, Form.io proje ID’si olmadığında `Missing projectId` uyarısı verebilir;
 bu prototipte Form.io backend projesi kullanılmaz.
 Node testleri şema sözleşmesini, değişebilir veri izolasyonunu ve async yaşam döngüsünü sınar.

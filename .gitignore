@@ -16,3 +16,6 @@ bower_components
 coverage/
 .nyc_output
 resources/latest.json
+# .NET survey projects
+dotnet/**/bin/
+dotnet/**/obj/
