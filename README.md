@@ -163,6 +163,23 @@ Testler gerçek SQLite ilişkisel veritabanında çalışır; EF InMemory kullan
 üretimi ayrıca doğrulanır; canlı SQL Server bağlantısıyla migration/transaction testi henüz yapılmadı.
 Veritabanı tablolarına doğrudan yazma bu servis kurallarını atlayabilir; uygulama yazımları servis üzerinden yürütülmelidir.
 
+## SQL Server migration
+
+İlk migration ve model snapshot `dotnet/Survey.Persistence/Migrations` altında tutulur.
+Aşağıdaki komutlar SQL Server’a bağlanmadan idempotent dağıtım script’i üretir:
+
+```sh
+cd dotnet
+dotnet tool restore
+dotnet ef migrations script --idempotent --project Survey.Persistence --output survey-storage.sql
+```
+
+Script’i inceleyip hedef veritabanına kendi dağıtım sürecinizle uygulayın. `EnsureCreated`
+yalnızca geçici SQLite test veritabanında kullanılır; production migration yerine kullanılmaz.
+`SurveyDesignTimeFactory`, bağlantı gerektiğinde `SURVEY_SQL_CONNECTION` ortam değişkenini okur.
+Üretim parolalarını kaynak koda veya komut geçmişine yazmayın. Migration’ın `Down` işlemi
+cevap tablolarını siler; üretim geri alma işlemi veri yedeği ve ayrı değerlendirme gerektirir.
+
 ## Üretim öncesi zorunlu sonraki işler
 
 1. **Kalıcılık doğrulaması:** EF Core eşlemesi ve cevap servisi tamamlandı; SQL Server üzerinde migration ve eşzamanlılık testi yapılmalı.

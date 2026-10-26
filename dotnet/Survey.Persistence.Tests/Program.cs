@@ -2,6 +2,8 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Survey.Core;
 using Survey.Persistence;
 
@@ -89,6 +91,15 @@ await Run("SQL Server model generates concurrency column and unique response ind
     var script = db.Database.GenerateCreateScript();
     if (!script.Contains("CREATE UNIQUE INDEX [IX_SurveyResponses_VersionId_SubjectId]") || !script.Contains("[Revision] uniqueidentifier"))
         throw new Exception("SQL Server mapping is incomplete.");
+    return Task.CompletedTask;
+});
+await Run("SQL Server migration matches model and generates idempotent deployment SQL", () =>
+{
+    using var db = new SurveyDbContext(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlServer("Server=localhost;Database=SurveyModelOnly;Integrated Security=true;TrustServerCertificate=true").Options);
+    if (db.Database.HasPendingModelChanges()) throw new Exception("Migration snapshot is stale.");
+    var script = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
+    if (!script.Contains("InitialSurveyStorage") || !script.Contains("Latin1_General_100_BIN2") || !script.Contains("IF NOT EXISTS"))
+        throw new Exception("Migration script is incomplete.");
     return Task.CompletedTask;
 });
 Console.WriteLine($"Passed {count} persistence tests.");
