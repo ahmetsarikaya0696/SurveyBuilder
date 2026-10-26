@@ -3,7 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/schema.js", "./interop": "./src/interop.js" },
-  "scripts": { "test": "node --test test/unit/*.unit.js" },
-  "engines": { "node": ">=22" }
+  "exports": {
+    ".": "./src/schema.js",
+    "./interop": "./src/interop.js"
+  },
+  "scripts": {
+    "test": "node --test test/unit/*.unit.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@formio/js": "5.7.0",
+    "jsdom": "22.1.0"
+  }
 }

@@ -53,13 +53,14 @@ export function createSurveyBuilderOptions() {
   const hiddenTabs = ['api', 'logic', 'layout'].map(key => ({ key, ignore: true }));
   return {
     language: 'tr',
+    noDefaultSubmitButton: true,
     i18n: { tr: {
       Submit: 'Gönder', Cancel: 'İptal', Save: 'Kaydet', Remove: 'Sil',
       'Drag and Drop a form component': 'Bir soru sürükleyip bırakın',
       required: '{{field}} zorunludur.',
     } },
     builder: {
-      basic: false, advanced: false, data: false, layout: false, premium: false,
+      basic: false, advanced: false, data: false, layout: false, premium: false, resource: false,
       survey: {
         title: 'Anket soruları', weight: 0, default: true,
         components: {
