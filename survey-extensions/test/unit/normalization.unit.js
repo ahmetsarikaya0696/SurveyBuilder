@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {toSurveyContract} from '../../src/contract.js';
 import {createSurveyInterop} from '../../src/interop.js';
+import {getSurveyTemplates} from '../../src/schema.js';
 import {componentDefaults} from '../../src/formio-defaults.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../contracts/choice-comment.schema.json', import.meta.url), 'utf8'));
@@ -30,4 +31,19 @@ test('rejects active code and unsupported validation with precise path',()=>{
   }
   const schema=structuredClone(fixture);schema.components[0].components[1].validate.pattern='.*';
   assert.throws(()=>toSurveyContract(schema),/validate.pattern/);
+});
+
+test('conditional templates survive the actual builder normalization',async()=>{
+ const dom=new JSDOM('<div id="builder"></div>',{url:'http://localhost/',runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  dom.window.eval(readFileSync(new URL('../../node_modules/@formio/js/dist/formio.full.min.js',import.meta.url),'utf8'));
+  const api=createSurveyInterop(dom.window.Formio),host=dom.window.document.getElementById('builder');
+  for(const template of getSurveyTemplates()){
+   await api.mountBuilder(host,template.schema);
+   const result=toSurveyContract(await api.getSchema(host));
+   assert.equal(result.components[0].key,template.schema.components[0].key);
+   if(template.id==='feedback')assert.deepEqual(result.components[0].components[2].conditional,{show:true,when:'service.selection',eq:'no'});
+   await api.dispose(host);
+  }
+ }finally{dom.window.close();}
 });

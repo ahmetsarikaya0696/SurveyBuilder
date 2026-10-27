@@ -17,7 +17,13 @@ Kurulum ve token sözleşmesi: [CENTRAL_SERVICE.md](planning/CENTRAL_SERVICE.md)
 
 Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
 
-## Yeni yetenekler (0.1.0-preview.2)
+## Yeni yetenekler (0.1.0-preview.3)
+
+WebAssembly için `AddSurveyBffClient` ve sunucu tarafında `/survey-response` cookie +
+antiforgery uçları eklendi. Merkezi bearer token tarayıcıya aktarılmaz. Blazor paketi
+ASP.NET Core sunucu framework bağımlılığından çıkarıldı; WASM paket tüketici örneği
+`dotnet/samples/WasmPackageConsumer` altında bulunur. Kurulum: [Blazor README](dotnet/SurveyBuilder.Blazor/README.md).
+
 
 - Yeni anket ekranından hizmet geri bildirimi veya etkinlik şablonu seçilebilir.
 - Koşullar yalnızca önceki koşulsuz tekli/çoklu seçim sorusunun bir değerine bağlanır.

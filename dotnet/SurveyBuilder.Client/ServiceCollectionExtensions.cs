@@ -5,6 +5,17 @@ namespace SurveyBuilder.Client;
 /// <summary>Dependency injection registration for the typed client.</summary>
 public static class ServiceCollectionExtensions
 {
+    /// <summary>Registers browser-safe cookie BFF transport. baseAddress must be the consuming application's origin/base path.</summary>
+    public static IServiceCollection AddSurveyBffClient(this IServiceCollection services, Uri baseAddress)
+    {
+        if (!baseAddress.IsAbsoluteUri || (baseAddress.Scheme != "https" && !(baseAddress.Scheme == "http" && baseAddress.IsLoopback)) ||
+            !string.IsNullOrEmpty(baseAddress.UserInfo) || !string.IsNullOrEmpty(baseAddress.Query) || !string.IsNullOrEmpty(baseAddress.Fragment))
+            throw new ArgumentException("Use the same-origin HTTPS host base address.", nameof(baseAddress));
+        services.AddHttpClient<SurveyBffClient>(client => { client.BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"); client.Timeout = TimeSpan.FromSeconds(30); client.MaxResponseContentBufferSize = 4 * 1024 * 1024; });
+        services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyBffClient>());
+        return services;
+    }
+
     /// <summary>Registers the client. Register ISurveyAccessTokenProvider separately using the host's identity infrastructure.</summary>
     public static IHttpClientBuilder AddSurveyClient(this IServiceCollection services, Uri baseAddress)
     {
@@ -14,6 +25,7 @@ public static class ServiceCollectionExtensions
             !string.IsNullOrEmpty(baseAddress.Query) || !string.IsNullOrEmpty(baseAddress.Fragment))
             throw new ArgumentException("Use an absolute HTTPS address (HTTP only on loopback), without credentials, query or fragment.", nameof(baseAddress));
         var normalized = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/");
+        services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyClient>());
         return services.AddHttpClient<SurveyClient>(client =>
         {
             client.BaseAddress = normalized;

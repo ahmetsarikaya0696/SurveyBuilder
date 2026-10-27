@@ -8,7 +8,7 @@ using SurveyBuilder.Client;
 
 using var context = new TestContext();
 var transport = new TestTransport();
-context.Services.AddSingleton(new SurveyClient(new HttpClient(transport) { BaseAddress = new Uri("https://central.invalid/") }, new TokenProvider()));
+context.Services.AddSingleton<ISurveyRespondentClient>(new SurveyClient(new HttpClient(transport) { BaseAddress = new Uri("https://central.invalid/") }, new TokenProvider()));
 context.JSInterop.Mode = JSRuntimeMode.Loose;
 var module = context.JSInterop.SetupModule(_ => true);
 module.Mode = JSRuntimeMode.Loose;

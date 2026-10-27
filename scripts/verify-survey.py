@@ -28,7 +28,7 @@ feed.mkdir(parents=True, exist_ok=True)
 for package in ['SurveyBuilder.Client', 'SurveyBuilder.Mvc', 'SurveyBuilder.Blazor']:
     run(args.dotnet, 'pack', str(root / 'dotnet' / package), '-o', str(feed), '-p:UseSharedCompilation=false', '-m:1', '-v', 'quiet')
 with tempfile.TemporaryDirectory(prefix='survey-consumers-') as temp:
-    for name in ['PackageConsumer', 'UiPackageConsumer']:
+    for name in ['PackageConsumer', 'UiPackageConsumer', 'WasmPackageConsumer']:
         target = Path(temp) / name
         shutil.copytree(root / 'dotnet/samples' / name, target, ignore=shutil.ignore_patterns('bin', 'obj'))
         run(args.dotnet, 'restore', str(target), '--source', str(feed), '--source', 'https://api.nuget.org/v3/index.json')

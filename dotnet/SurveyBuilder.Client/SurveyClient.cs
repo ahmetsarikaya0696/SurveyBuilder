@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SurveyBuilder.Client;
 
 /// <summary>Typed central-service client. Mutations are never retried automatically.</summary>
-public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvider tokenProvider)
+public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvider tokenProvider) : ISurveyRespondentClient
 {
     /// <summary>Lists surveys visible to the current management token.</summary>
     public Task<IReadOnlyList<SurveyListItem>> ListAsync(int skip = 0, int take = 25, CancellationToken cancellationToken = default) =>

@@ -85,6 +85,18 @@ await Run("report renders untrusted answers as text and exports through server t
     if (html.Contains("<script>attack</script>") || !html.Contains("&lt;script&gt;")) throw new Exception("Unsafe response rendering.");
     Equal(HttpStatusCode.OK, (await http.GetAsync(path + "/csv")).StatusCode);
 });
+await Run("WebAssembly BFF uses cookies and antiforgery without browser bearer tokens", async () =>
+{
+    var id = Guid.NewGuid(); var version = Guid.NewGuid();
+    var response = await http.PostAsJsonAsync($"/survey-response/{id}/versions/{version}", new { answers = new { } });
+    Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    var bff = new SurveyBffClient(http);
+    Equal(SurveyStatus.Published, (await bff.GetPublishedAsync(id)).Status);
+    var receipt = await bff.SubmitAsync(id, version, JsonSerializer.SerializeToElement(new { }));
+    if (receipt.Id == Guid.Empty) throw new Exception("Missing receipt.");
+    var csrf = await http.GetStringAsync("/survey-response/csrf");
+    if (csrf.Contains(TestTokenProvider.Token)) throw new Exception("Bearer token leaked through BFF.");
+});
 await Run("application managers cannot open platform console", async () =>
 {
     Equal(HttpStatusCode.Redirect, (await http.GetAsync("/survey-platform")).StatusCode);
@@ -119,6 +131,10 @@ sealed class CentralStub : HttpMessageHandler
     {
         if (request.Headers.Authorization?.Parameter != TestTokenProvider.Token) throw new Exception("Missing server token.");
         if (request.Method == HttpMethod.Post) Writes++;
+        if (request.RequestUri!.AbsolutePath.StartsWith("/api/surveys/"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = request.Method == HttpMethod.Get
+                ? JsonContent.Create(new SurveyVersion(Guid.NewGuid(), 1, "Anket", JsonSerializer.SerializeToElement(new { display = "form", components = Array.Empty<object>() }), SurveyStatus.Published, DateTimeOffset.UtcNow))
+                : JsonContent.Create(new SurveyReceipt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow)) });
         if (request.RequestUri!.AbsolutePath == "/api/platform/applications/")
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { new SurveyApplication(Guid.NewGuid(), "X", "X App", true) }) });
         if (request.RequestUri.AbsolutePath.StartsWith("/api/platform/") && request.RequestUri.AbsolutePath.EndsWith("/surveys"))

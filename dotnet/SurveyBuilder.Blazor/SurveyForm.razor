@@ -5,7 +5,7 @@
 @using System.Text.Json
 @implements IAsyncDisposable
 @inject IJSRuntime JS
-@inject SurveyClient Client
+@inject ISurveyRespondentClient Client
 @inject NavigationManager Navigation
 
 <section aria-label="Anket cevaplama" aria-busy="@busy">
@@ -54,7 +54,7 @@
         }
         catch (OperationCanceledException) when (disposed) { }
         catch (JSDisconnectedException) { message = "Bağlantı kesildi. Sayfayı yeniden yükleyin."; loadFailed = true; }
-        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException)
+        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException or JsonException)
         { message = "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."; loadFailed = true; }
         finally { busy = false; if (!disposed) StateHasChanged(); }
     }
@@ -78,7 +78,7 @@
         catch (OperationCanceledException) when (disposed) { }
         catch (SurveyApiException error)
         { message = error.StatusCode == System.Net.HttpStatusCode.BadRequest ? "Zorunlu alanları ve cevaplarınızı kontrol edin." : "Cevap kaydedilemedi. Aynı cevapla tekrar deneyebilir veya güncel anketi açabilirsiniz."; }
-        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException)
+        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException or JsonException)
         { message = "Gönderim tamamlanamadı. Bağlantınızı kontrol ederek tekrar deneyin."; }
         finally { busy = false; }
         if (receipt is not null && !disposed && SurveyId == submittedSurvey) await OnCompleted.InvokeAsync(receipt);

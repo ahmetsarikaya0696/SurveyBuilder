@@ -64,6 +64,8 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 - [x] Loading/error/success ve çift tıklama kontrolü; OnCompleted callback.
 - [x] JS Interop mount/dispose, parametre değişimi ve bağlantı kopması.
 - [ ] Server ve WebAssembly için host üzerinden token güvenliği; gizli anahtar bundle'a girmez.
+  - [x] Respondent transport arayüzü; cookie/antiforgery BFF ve HTTP güvenlik testi.
+  - [ ] Yeni WASM paket tüketicisinin CI derlemesi ve tarayıcı doğrulaması.
 - [x] Nupkg üzerinden gerçek Blazor tüketici derlemesi ve bileşen testleri.
 
 ## T07 — X / Y örnek uygulamaları ve uçtan uca doğrulama
@@ -71,7 +73,8 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 - [ ] MVC'de oluştur → yayınla → Blazor'da cevapla → merkezde sonucu gör.
 - [x] X/Y liste ve erişim izolasyonu; aynı kullanıcı kimliği ile bağımsız cevaplar.
 - [ ] Gerçek tarayıcı testi: yeniden yükleme, hata düzeltme, eski sürüm ve tekrar gönderim.
-- [ ] Gerçek SQL Server: migration, rollback davranışı ve paralel gönderim testi.
+- [x] Gerçek SQL Server: migration, rollback davranışı ve paralel gönderim testi.
+  - Kanıt: GitHub Actions 40532582267 / sql-server başarılı.
 
 ## T08 — Anket yetenekleri ve kullanıcı deneyimi
 - [x] Şık başına açıklama ve yalnızca belirli seçeneklerde zorunlu açıklama.
@@ -111,12 +114,13 @@ commitler kalıcı ilerleme noktasıdır; kota nedeniyle kesilen oturum kendi ke
 
 ## Son doğrulama kaydı
 
-- MVC: 8 HTTP/antiforgery/statik dosya/rapor kaçış/platform konsolu testi.
+- MVC: 9 HTTP/antiforgery/statik dosya/rapor kaçış/platform konsolu testi.
 - Blazor: 3 bUnit davranış/yaşam döngüsü kontrolü.
-- JavaScript: 15 test (koşullu tekli/çoklu seçim ve şablon bağımsızlığı dahil).
+- JavaScript: 16 test (koşullu tekli/çoklu seçim ve şablon bağımsızlığı dahil).
 - Domain: 12; persistence: 12; API/istemci: 11 kontrol geçti.
-- SQL fixture migration ve paralel gönderim testi eklendi; canlı SQL sonucu henüz yok.
+- SQL Server 2022 CI: migration, rollback, izolasyon ve paralel gönderim dahil 13 kontrol geçti.
 - Üç preview nupkg üretildi; MVC/Blazor paketleri temiz tüketici projede derlendi.
 - X/Y örneğinde gerçek JWT + HTTP + SQLite zinciri çalıştı; bu bir gerçek tarayıcı testi değildir.
 - Chromium başlatma socket kısıtı nedeniyle engellendi; tarayıcı testi açık bırakıldı.
-- SQL Server canlı doğrulaması, gerçek kimlik sağlayıcısı ve private feed yayını henüz tamamlanmadı.
+- Gerçek kimlik sağlayıcısı ve private feed yayını henüz tamamlanmadı.
+- Gerçek Chromium E2E CI’a eklendi; başlangıç probe yönlendirmesi düzeltildi, sonuç bekleniyor.

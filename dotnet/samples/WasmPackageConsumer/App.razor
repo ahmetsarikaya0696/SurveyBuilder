@@ -1,0 +1,7 @@
+@using SurveyBuilder.Blazor
+@inject Microsoft.AspNetCore.Components.NavigationManager Navigation
+@if (Guid.TryParse(new Uri(Navigation.Uri).Fragment.TrimStart('#'), out var surveyId))
+{
+    <SurveyForm SurveyId="surveyId" />
+}
+else { <p>Anket kimliğini URL sonuna #kimlik biçiminde ekleyin.</p> }

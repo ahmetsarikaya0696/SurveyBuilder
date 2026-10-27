@@ -41,3 +41,12 @@ public sealed record SurveyStatistics(Guid VersionId, long Responses, IReadOnlyL
 
 /// <summary>Application visible to a platform administrator.</summary>
 public sealed record SurveyApplication(Guid Id, string Code, string Name, bool IsEnabled);
+
+/// <summary>Respondent transport implemented by a server token client or a same-origin cookie BFF client.</summary>
+public interface ISurveyRespondentClient
+{
+    /// <summary>Loads the current published version.</summary>
+    Task<SurveyVersion> GetPublishedAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <summary>Submits using the authenticated host identity.</summary>
+    Task<SurveyReceipt> SubmitAsync(Guid id, Guid versionId, JsonElement answers, CancellationToken cancellationToken = default);
+}

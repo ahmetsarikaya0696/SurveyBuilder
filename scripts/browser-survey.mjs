@@ -11,7 +11,7 @@ let browser,page;
 try{
   const deadline=Date.now()+30000;
   while(true){
-    try{if((await fetch('http://127.0.0.1:5091/sample/sign-in')).ok)break;}catch{}
+    try{if((await fetch('http://127.0.0.1:5091/sample/sign-in',{redirect:'manual'})).status===302)break;}catch{}
     if(server.exitCode!==null||Date.now()>deadline)throw new Error('Sample did not start: '+logs);
     await new Promise(resolve=>setTimeout(resolve,200));
   }
