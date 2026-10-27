@@ -1,0 +1,4 @@
+@page "/respond/{SurveyId:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+<SurveyForm SurveyId="@SurveyId" />
+@code { [Parameter] public Guid SurveyId { get; set; } }

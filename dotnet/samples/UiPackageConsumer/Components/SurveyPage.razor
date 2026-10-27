@@ -1,0 +1,7 @@
+@page "/surveys/{SurveyId:guid}"
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using SurveyBuilder.Blazor
+@rendermode Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveServer
+<SurveyForm SurveyId="@SurveyId" />
+@code { [Parameter] public Guid SurveyId { get; set; } }

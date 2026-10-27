@@ -1,0 +1,4 @@
+<Router AppAssembly="@typeof(App).Assembly">
+ <Found Context="routeData"><AuthorizeRouteView RouteData="@routeData"><NotAuthorized><a href="/sample/sign-in">Örnek oturumu aç</a></NotAuthorized></AuthorizeRouteView></Found>
+ <NotFound><p>Sayfa bulunamadı.</p></NotFound>
+</Router>
