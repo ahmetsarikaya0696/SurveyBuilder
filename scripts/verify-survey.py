@@ -33,4 +33,6 @@ with tempfile.TemporaryDirectory(prefix='survey-consumers-') as temp:
         shutil.copytree(root / 'dotnet/samples' / name, target, ignore=shutil.ignore_patterns('bin', 'obj'))
         run(args.dotnet, 'restore', str(target), '--source', str(feed), '--source', 'https://api.nuget.org/v3/index.json')
         run(args.dotnet, 'build', str(target), '--no-restore', '-p:UseSharedCompilation=false', '-m:1', '-v', 'quiet')
+        if name == 'WasmPackageConsumer':
+            run(args.dotnet, 'publish', str(target), '--no-restore', '-p:WasmBuildNative=false', '-p:UseSharedCompilation=false', '-m:1', '-o', str(root / 'artifacts/wasm'), '-v', 'quiet')
 print('PASS: tests, HTTP sample, pack and clean package consumers')

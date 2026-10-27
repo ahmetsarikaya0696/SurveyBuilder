@@ -62,6 +62,13 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     builder.Services.AddSingleton<ISurveyAccessTokenProvider>(new SampleTokenProvider(applicationId, signingKey));
     builder.Services.AddSurveyClient(new Uri("http://127.0.0.1:5090/"));
     var app = builder.Build();
+    var wasmRoot = Environment.GetEnvironmentVariable("WASM_SAMPLE_ROOT");
+    if (!string.IsNullOrWhiteSpace(wasmRoot))
+    {
+        var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetFullPath(wasmRoot));
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files, RequestPath = "/wasm" });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = files, RequestPath = "/wasm" });
+    }
     app.UseStaticFiles(); app.UseAuthentication(); app.UseAuthorization(); app.UseAntiforgery();
     app.MapControllers();
     app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

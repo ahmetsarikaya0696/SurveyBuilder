@@ -5,7 +5,7 @@ import {mkdir} from 'node:fs/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const root=fileURLToPath(new URL('../',import.meta.url));
-const server=spawn(process.env.DOTNET_BINARY??'dotnet',['dotnet/samples/Survey.SampleHost/bin/Debug/net8.0/Survey.SampleHost.dll'],{cwd:root,env:{...process.env,ASPNETCORE_ENVIRONMENT:'Development'},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.env.DOTNET_BINARY??'dotnet',['dotnet/samples/Survey.SampleHost/bin/Debug/net8.0/Survey.SampleHost.dll'],{cwd:root,env:{...process.env,ASPNETCORE_ENVIRONMENT:'Development',WASM_SAMPLE_ROOT:fileURLToPath(new URL('../artifacts/wasm/wwwroot/',import.meta.url))},stdio:['ignore','pipe','pipe']});
 let logs='';for(const stream of [server.stdout,server.stderr])stream.on('data',data=>{logs=(logs+data).slice(-10000);});
 let browser,page;
 try{
@@ -51,6 +51,15 @@ try{
   assert.equal((await y.request.get(`http://127.0.0.1:5092/sample/api/surveys/${surveyId}`)).status(),404);
   await y.goto('http://127.0.0.1:5092/survey-builder');assert.equal(await y.getByText('Tarayıcı anketi',{exact:true}).count(),0);
   await other.close();
+  // Run the separately packed/published WebAssembly consumer against the host's cookie BFF.
+  const browserBearerRequests=[];
+  page.on('request',request=>{if(request.headers().authorization || new URL(request.url()).port==='5090')browserBearerRequests.push(request.url());});
+  await page.goto(`http://127.0.0.1:5091/wasm/#${surveyId}`);
+  await page.getByRole('radio',{name:'Hayır',exact:true}).check();
+  await page.getByLabel('Hayır — açıklama',{exact:false}).fill('Daha hızlı hizmet bekliyorum.');
+  await page.getByRole('button',{name:'Gönder',exact:true}).click();
+  await page.getByText('Cevabınız kaydedildi.',{exact:true}).waitFor();
+  assert.deepEqual(browserBearerRequests,[],'WASM must never send a central bearer token or call the central API');
   // Publish a new version, retaining the old report and response.
   await page.goto(`http://127.0.0.1:5091/survey-builder/edit/${surveyId}`);
   await page.locator('#revision').click();await page.getByText('İşlem tamamlandı.',{exact:true}).waitFor();
