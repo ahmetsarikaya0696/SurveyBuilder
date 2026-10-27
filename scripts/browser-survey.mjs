@@ -24,9 +24,9 @@ try{
   await page.locator('#add-question').focus();await page.keyboard.press('Enter');
   await page.getByText('Soru eklendi. Seçili soruyu düzenle düğmesiyle ayarlarını değiştirebilirsiniz.',{exact:true}).waitFor();
   await page.keyboard.press('Enter');
-  await page.getByLabel('Soru metni',{exact:true}).fill('Klavye ile eklenen soru');
+  await page.getByRole('textbox',{name:/^Soru metni/}).fill('Klavye ile eklenen soru');
   await page.getByRole('button',{name:'Kaydet',exact:true}).click();
-  await page.getByLabel('Soru metni',{exact:true}).waitFor({state:'hidden'});
+  await page.getByRole('textbox',{name:/^Soru metni/}).waitFor({state:'hidden'});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Editor must fit a mobile viewport');
   await page.locator('#template').selectOption('feedback');

@@ -59,7 +59,7 @@ export function createSurveyBuilderOptions() {
       'Drag and Drop a form component': 'Bir soru sürükleyip bırakın',
       required: '{{field}} zorunludur.',
       'Text Field':'Kısa metin','Text Area':'Uzun metin',Radio:'Tek seçim','Select Boxes':'Çoklu seçim',
-      Container:'Soru grubu',component:'sorusu',showPreview:'Önizlemeyi göster',Label:'Etiket',Value:'Değer',Preview:'Önizleme',Help:'Yardım',Close:'Kapat',Edit:'Düzenle',
+      Container:'Soru grubu',component:'sorusu',showPreview:'Önizlemeyi göster',hidePreview:'Önizlemeyi gizle',searchFields:'Soru ara',Search:'Ara',Label:'Etiket',Value:'Değer',Preview:'Önizleme',Help:'Yardım',Close:'Kapat',Edit:'Düzenle',
       'Add Another':'Yeni seçenek','Add Another Row':'Yeni seçenek','Remove Row':'Seçeneği sil',
       'Edit {{component}} Component':'{{component}} sorusunu düzenle',
       'Are you sure you want to remove this component?':'Bu soruyu silmek istiyor musunuz?',
