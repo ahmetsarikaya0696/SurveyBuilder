@@ -50,7 +50,7 @@ export function createSurveyBuilderOptions() {
     key: 'choiceWithComment', label: 'Seçim ve açıklama',
     choices: [{ label: 'Evet', value: 'yes' }, { label: 'Hayır', value: 'no' }],
   });
-  const hiddenTabs = ['api', 'logic', 'layout'].map(key => ({ key, ignore: true }));
+  const hiddenTabs = ['display','data','validation','api','conditional','logic','layout'].map(key => ({ key, ignore: true }));
   return {
     language: 'tr',
     noDefaultSubmitButton: true,
@@ -58,6 +58,20 @@ export function createSurveyBuilderOptions() {
       Submit: 'Gönder', Cancel: 'İptal', Save: 'Kaydet', Remove: 'Sil',
       'Drag and Drop a form component': 'Bir soru sürükleyip bırakın',
       required: '{{field}} zorunludur.',
+      'Text Field':'Kısa metin','Text Area':'Uzun metin',Radio:'Tek seçim','Select Boxes':'Çoklu seçim',
+      Label:'Etiket',Value:'Değer',Preview:'Önizleme',Help:'Yardım',Close:'Kapat',Edit:'Düzenle',
+      'Add Another':'Yeni seçenek','Add Another Row':'Yeni seçenek','Remove Row':'Seçeneği sil',
+      'Edit {{component}} Component':'{{component}} sorusunu düzenle',
+      'Are you sure you want to remove this component?':'Bu soruyu silmek istiyor musunuz?',
+      'Yes':'Evet','No':'Hayır','Copy':'Kopyala','Paste':'Yapıştır',
+      'Move':'Taşı','Remove Component':'Soruyu sil','Edit Component':'Soruyu düzenle',
+      'Click to set Value':'Değer seçin','No choices to choose from':'Seçenek bulunamadı',
+      minLength:'{{field}} en az {{length}} karakter olmalıdır.',
+      maxLength:'{{field}} en fazla {{length}} karakter olmalıdır.',
+      pattern:'{{field}} biçimini kontrol edin.',
+      invalid:'{{field}} geçerli değil.',
+      'Drop components here':'Soruları buraya bırakın',
+      'Drag and Drop a form component':'Bir soru sürükleyip bırakın',
     } },
     builder: {
       basic: false, advanced: false, data: false, layout: false, premium: false, resource: false,
@@ -76,7 +90,7 @@ export function createSurveyBuilderOptions() {
       },
     },
     editForm: Object.fromEntries(['textfield', 'textarea', 'radio', 'selectboxes', 'container']
-      .map(type => [type, structuredClone(hiddenTabs)])),
+      .map(type => [type, [...structuredClone(hiddenTabs), {key:'survey',label:'Soru ayarları',weight:0,components:surveyEditFields(type)}]])),
   };
 }
 
@@ -104,4 +118,24 @@ export function getSurveyTemplates(){
       choices:[{label:'İyi',value:'good'},{label:'Geliştirilmeli',value:'improve'}],
     })]}},
   ];
+}
+
+/** Narrow Turkish property editor: only properties accepted by the central contract are exposed. */
+function surveyEditFields(type){
+ const text=(key,label)=>({type:'textfield',key,label,input:true});
+ const fields=[{...text('label','Soru metni'),validate:{required:true,maxLength:200}},
+  {...text('key','Cevap anahtarı'),description:'Harf ile başlayan sabit anahtar. Kaynak anahtarı değişirse bağlı koşulları da güncelleyin.',validate:{required:true,pattern:'^[A-Za-z][A-Za-z0-9_]*$'}}];
+ if(type==='container')return fields;
+ fields.push({type:'checkbox',key:'validate.required',label:'Cevap zorunlu',input:true});
+ if(['textfield','textarea'].includes(type))fields.push(
+  {type:'number',key:'validate.minLength',label:'En az karakter',input:true,validate:{min:0,max:10000}},
+  {type:'number',key:'validate.maxLength',label:'En fazla karakter',input:true,validate:{min:0,max:10000}});
+ if(['radio','selectboxes'].includes(type))fields.push({type:'datagrid',key:'values',label:'Seçenekler',input:true,addAnother:'Yeni seçenek',components:[
+  {...text('label','Seçenek metni'),validate:{required:true}},
+  {...text('value','Sabit değer'),validate:{required:true,pattern:'^[A-Za-z][A-Za-z0-9_]*$'}},
+ ]});
+ fields.push({...text('conditional.when','Koşul kaynağı (isteğe bağlı)'),description:'Daha önceki koşulsuz seçim sorusunun tam anahtarı; örnek: service.selection. Boşsa soru her zaman görünür.'},
+  {...text('conditional.eq','Gösterecek seçenek değeri'),description:'Kaynak sorunun sabit seçenek değeri; örnek: no.'},
+  {type:'hidden',key:'conditional.show',input:true,calculateValue:({data})=>data.conditional?.when?true:null});
+ return fields;
 }

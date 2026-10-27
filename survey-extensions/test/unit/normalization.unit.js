@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {toSurveyContract} from '../../src/contract.js';
 import {createSurveyInterop} from '../../src/interop.js';
-import {getSurveyTemplates} from '../../src/schema.js';
+import {getSurveyTemplates,createSurveyBuilderOptions} from '../../src/schema.js';
 import {componentDefaults} from '../../src/formio-defaults.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../contracts/choice-comment.schema.json', import.meta.url), 'utf8'));
@@ -45,5 +45,24 @@ test('conditional templates survive the actual builder normalization',async()=>{
    if(template.id==='feedback')assert.deepEqual(result.components[0].components[2].conditional,{show:true,when:'service.selection',eq:'no'});
    await api.dispose(host);
   }
+ }finally{dom.window.close();}
+});
+
+test('Turkish property editor exposes only supported settings and emits a valid condition',async()=>{
+ const dom=new JSDOM('<div></div>',{url:'http://localhost/',runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  dom.window.eval(readFileSync(new URL('../../node_modules/@formio/js/dist/formio.full.min.js',import.meta.url),'utf8'));
+  const Formio=dom.window.Formio,options=createSurveyBuilderOptions();
+  const editSchema=Formio.Components.components.textarea.editForm(options.editForm.textarea);
+  const tabs=editSchema.components.find(c=>c.key==='tabs').components;
+  assert.deepEqual(Array.from(tabs,t=>t.key),['survey']);
+  assert.equal(tabs[0].label,'Soru ayarları');
+  const form=await Formio.createForm(dom.window.document.querySelector('div'),editSchema);
+  await form.setSubmission({data:{type:'textarea',key:'reason',label:'Açıklama',input:true,validate:{required:true},conditional:{when:'service.selection',eq:'no'}}});
+  form.checkData(form.submission.data,{noValidate:true});
+  const source=JSON.parse(JSON.stringify(form.submission.data));
+  assert.equal(source.conditional.show,true);
+  assert.deepEqual(toSurveyContract({display:'form',components:[source]}).components[0].conditional,{show:true,when:'service.selection',eq:'no'});
+  form.destroy();
  }finally{dom.window.close();}
 });

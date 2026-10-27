@@ -24,6 +24,7 @@ export function toSurveyContract(schema) {
     for (const [key, value] of Object.entries(source)) {
       if (preserved.has(key)) output[key] = structuredClone(value);
       else if (key === 'inputType' && source.type === 'selectboxes' && value === 'checkbox') continue;
+      else if (key === 'conditional' && value?.show === null && !value.when && Object.keys(value).every(k=>['show','when','eq'].includes(k))) continue;
       else if (key === 'conditional' && value?.show === true && typeof value.when === 'string' && typeof value.eq === 'string' && Object.keys(value).every(k=>['show','when','eq'].includes(k))) output.conditional=structuredClone(value);
       else if (key === 'id' && typeof value === 'string') continue; // Form.io editor identity, not the answer key.
       else if (key === 'validate') {
@@ -32,7 +33,7 @@ export function toSurveyContract(schema) {
         for (const [rule, argument] of Object.entries(value)) {
           if (rule === 'required' && source.type !== 'container') validation.required = argument;
           else if (['minLength', 'maxLength'].includes(rule) && ['textfield', 'textarea'].includes(source.type)) {
-            if (argument !== '') {
+            if (argument !== '' && argument !== null) {
               const number = typeof argument === 'string' && /^\d+$/.test(argument) ? Number(argument) : argument;
               if (!Number.isInteger(number) || number < 0 || number > 10000) fail(`${path}.validate.${rule}`);
               validation[rule] = number;

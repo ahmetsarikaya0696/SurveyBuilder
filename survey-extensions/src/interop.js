@@ -15,7 +15,7 @@ export function createSurveyInterop(formio) {
     // Defer creation until the reservation is visible, including to dispose().
     record.pending = Promise.resolve().then(() => kind === 'builder'
       ? formio.builder(element, structuredClone(schema), createSurveyBuilderOptions())
-      : formio.createForm(element, structuredClone(schema), { language: 'tr' }));
+      : formio.createForm(element, structuredClone(schema), { language: 'tr', i18n: createSurveyBuilderOptions().i18n }));
     try {
       const instance = await record.pending;
       if (record.disposed) return false;
