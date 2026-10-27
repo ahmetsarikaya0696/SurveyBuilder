@@ -19,7 +19,14 @@ export function createSurveyInterop(formio) {
     try {
       const instance = await record.pending;
       if (record.disposed) return false;
-      if (kind === 'renderer') instance.nosubmit = true;
+      if (kind === 'renderer') {
+        instance.nosubmit = true;
+        const Observer = element.ownerDocument?.defaultView?.MutationObserver;
+        if (Observer) {
+          record.observer = new Observer(() => linkFieldErrors(element));
+          record.observer.observe(element, {subtree:true,childList:true,attributes:true,attributeFilter:['aria-invalid']});
+        }
+      }
       return true;
     } catch (error) {
       if (instances.get(element) === record) instances.delete(element);
@@ -55,12 +62,14 @@ export function createSurveyInterop(formio) {
       const instance = await resolve(element, 'renderer');
       // Render field-level messages and their native ARIA relationships; the API still validates every answer.
       instance.checkValidity?.(instance.submission.data, true);
+      linkFieldErrors(element);
       return structuredClone(instance.submission.data);
     },
     async dispose(element) {
       const record = instances.get(element);
       if (!record || record.disposed) return;
       record.disposed = true;
+      record.observer?.disconnect();
       try {
         let instance;
         try { instance = await record.pending; }
@@ -86,3 +95,17 @@ export const getSchema = element => interop().getSchema(element);
 export const setAnswers = (element, data) => interop().setAnswers(element, data);
 export const getAnswers = element => interop().getAnswers(element);
 export const dispose = element => interop().dispose(element);
+
+/** Preserve host descriptions while linking Form.io's visible errors to their inputs. */
+function linkFieldErrors(host){
+ for(const input of host.querySelectorAll?.('input,textarea,select')??[]){
+  const previous=new Set((input.dataset.surveyErrorIds??'').split(' ').filter(Boolean));
+  const descriptions=(input.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&!previous.has(id));
+  const errors=input.getAttribute('aria-invalid')==='true'
+   ? [...(input.closest('.formio-component')?.querySelectorAll('[ref="messageContainer"] .error')??[])] : [];
+  const ids=errors.map((error,index)=>error.id||(error.id=input.id+'-survey-error-'+index));
+  input.dataset.surveyErrorIds=ids.join(' ');
+  const value=[...new Set([...descriptions,...ids])].join(' ');
+  if(value)input.setAttribute('aria-describedby',value);else input.removeAttribute('aria-describedby');
+ }
+}

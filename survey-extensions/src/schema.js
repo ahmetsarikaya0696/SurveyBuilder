@@ -71,7 +71,6 @@ export function createSurveyBuilderOptions() {
       pattern:'{{field}} biçimini kontrol edin.',
       invalid:'{{field}} geçerli değil.',
       'Drop components here':'Soruları buraya bırakın',
-      'Drag and Drop a form component':'Bir soru sürükleyip bırakın',
     } },
     builder: {
       basic: false, advanced: false, data: false, layout: false, premium: false, resource: false,

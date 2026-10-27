@@ -66,3 +66,21 @@ test('Turkish property editor exposes only supported settings and emits a valid 
   form.destroy();
  }finally{dom.window.close();}
 });
+
+test('renderer links required-field errors to labeled inputs and clears stale links',async()=>{
+ const dom=new JSDOM('<main></main>',{url:'http://localhost/',runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  dom.window.eval(readFileSync(new URL('../../node_modules/@formio/js/dist/formio.full.min.js',import.meta.url),'utf8'));
+  const api=createSurveyInterop(dom.window.Formio),host=dom.window.document.querySelector('main');
+  await api.mountRenderer(host,{display:'form',components:[{type:'textfield',key:'answer',label:'Yanıt',input:true,validate:{required:true}}]});
+  await api.getAnswers(host);
+  const input=host.querySelector('input');
+  assert.ok(host.querySelector('label[for="'+input.id+'"]'));
+  assert.equal(input.getAttribute('aria-invalid'),'true');
+  const errorId=input.getAttribute('aria-describedby');assert.ok(errorId);
+  assert.match(dom.window.document.getElementById(errorId).textContent,/zorunludur/);
+  await api.setAnswers(host,{answer:'Geçerli'});await api.getAnswers(host);
+  assert.equal(input.hasAttribute('aria-describedby'),false);
+  await api.dispose(host);
+ }finally{dom.window.close();}
+});

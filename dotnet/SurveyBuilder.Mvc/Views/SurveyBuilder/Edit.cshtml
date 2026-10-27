@@ -5,7 +5,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket düzenleme</title>
 <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap.min.css")">
 <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap-icons.min.css")">
-<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"><style>button,input,select{min-height:44px}input,select{max-width:100%}.survey-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0}button:focus-visible,a:focus-visible{outline:3px solid #005fcc;outline-offset:3px}#title{display:block;width:100%;margin-bottom:1rem}#message{overflow-wrap:anywhere}</style></head>
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"><style>button,select,input:not([type=radio]):not([type=checkbox]){min-height:44px}input,select{max-width:100%}.survey-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0}button:focus-visible,a:focus-visible{outline:3px solid #005fcc;outline-offset:3px}#title{display:block;width:100%;margin-bottom:1rem}#message{overflow-wrap:anywhere}</style></head>
 <body><main class="container py-4" id="survey-editor" data-base="@Url.Content("~/survey-builder/")" data-state="@(version?.Status.ToString() ?? "Draft")">
 <h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
 <label for="title">Anket başlığı</label><input id="title" maxlength="200" value="@version?.Title">
