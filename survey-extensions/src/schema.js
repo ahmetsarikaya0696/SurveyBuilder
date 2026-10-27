@@ -65,6 +65,10 @@ export function createSurveyBuilderOptions() {
         title: 'Anket soruları', weight: 0, default: true,
         components: {
           textfield: true, textarea: true, radio: true, selectboxes: true,
+          choiceWithOptionComments: {
+            title: 'Şık başına açıklama', key: 'choiceWithOptionComments', icon: 'comments',
+            schema: createChoiceWithOptionComments({key:'optionComments',label:'Seçim ve şık açıklamaları',choices:[{label:'Evet',value:'yes'},{label:'Hayır',value:'no',commentRequired:true}]}),
+          },
           choiceWithComment: {
             title: 'Seçim ve açıklama', key: 'choiceWithComment', icon: 'comment', schema: choice,
           },
@@ -74,4 +78,30 @@ export function createSurveyBuilderOptions() {
     editForm: Object.fromEntries(['textfield', 'textarea', 'radio', 'selectboxes', 'container']
       .map(type => [type, structuredClone(hiddenTabs)])),
   };
+}
+
+/** Choice-local comments use native Form.io equality rules; only selected options request text. */
+export function createChoiceWithOptionComments({key,label,choices,multiple=false,required=false,maxLength=2000}) {
+  const question=createChoiceWithComment({key,label,choices,multiple,required,maxLength});
+  question.components=question.components.slice(0,1);
+  for(const choice of choices) question.components.push({
+    type:'textarea',key:choice.value+'Comment',label:choice.label+' — açıklama',input:true,
+    rows:3,editor:'',validate:{required:choice.commentRequired===true,maxLength},
+    conditional:{show:true,when:key+'.selection',eq:choice.value},
+  });
+  return question;
+}
+
+/** Fresh copies prevent changes to a draft from mutating the built-in template catalog. */
+export function getSurveyTemplates(){
+  return [
+    {id:'feedback',title:'Hizmet geri bildirimi',schema:{display:'form',components:[createChoiceWithOptionComments({
+      key:'service',label:'Hizmetten memnun musunuz?',required:true,
+      choices:[{label:'Evet',value:'yes'},{label:'Hayır',value:'no',commentRequired:true}],
+    })]}},
+    {id:'event',title:'Etkinlik değerlendirmesi',schema:{display:'form',components:[createChoiceWithComment({
+      key:'event',label:'Etkinliği nasıl buldunuz?',required:true,
+      choices:[{label:'İyi',value:'good'},{label:'Geliştirilmeli',value:'improve'}],
+    })]}},
+  ];
 }

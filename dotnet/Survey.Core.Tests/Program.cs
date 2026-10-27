@@ -121,6 +121,22 @@ Run("schema and answers enforce size and component limits", () =>
     answers["service"]!["comment"] = new string('x', 262145);
     Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(ContractSchema(), JsonSerializer.SerializeToElement(answers)));
 });
+Run("conditional comments require selected text and reject hidden answers", () =>
+{
+    using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conditional.schema.json")));
+    var schema = document.RootElement;
+    SurveyContract.ValidateSchema(schema);
+    SurveyContract.ValidateAnswers(schema, JsonSerializer.SerializeToElement(new { service = new { selection = "yes", yesComment = "Fine" } }));
+    SurveyContract.ValidateAnswers(schema, JsonSerializer.SerializeToElement(new { service = new { selection = "no", noComment = "Reason" } }));
+    Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(schema, JsonSerializer.SerializeToElement(new { service = new { selection = "no" } })));
+    Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(schema, JsonSerializer.SerializeToElement(new { service = new { selection = "yes", noComment = "Hidden injection" } })));
+    foreach (var source in new[] { "unknown", "service.noComment" })
+    {
+        var bad = JsonNode.Parse(schema.GetRawText())!;
+        bad["components"]![0]!["components"]![1]!["conditional"]!["when"] = source;
+        Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(bad)));
+    }
+});
 Console.WriteLine($"Passed {count} domain tests.");
 
 void Run(string name, Action test) { test(); count++; Console.WriteLine($"PASS {name}"); }

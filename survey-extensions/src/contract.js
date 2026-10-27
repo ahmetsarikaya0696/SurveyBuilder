@@ -24,6 +24,7 @@ export function toSurveyContract(schema) {
     for (const [key, value] of Object.entries(source)) {
       if (preserved.has(key)) output[key] = structuredClone(value);
       else if (key === 'inputType' && source.type === 'selectboxes' && value === 'checkbox') continue;
+      else if (key === 'conditional' && value?.show === true && typeof value.when === 'string' && typeof value.eq === 'string' && Object.keys(value).every(k=>['show','when','eq'].includes(k))) output.conditional=structuredClone(value);
       else if (key === 'id' && typeof value === 'string') continue; // Form.io editor identity, not the answer key.
       else if (key === 'validate') {
         if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`${path}.validate`);

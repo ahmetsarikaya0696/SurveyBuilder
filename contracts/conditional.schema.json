@@ -1,0 +1,68 @@
+{
+  "display": "form",
+  "components": [
+    {
+      "type": "container",
+      "key": "service",
+      "label": "Hizmetten memnun musunuz?",
+      "input": true,
+      "tree": true,
+      "hideLabel": false,
+      "components": [
+        {
+          "type": "radio",
+          "key": "selection",
+          "label": "Hizmetten memnun musunuz?",
+          "input": true,
+          "values": [
+            {
+              "label": "Evet",
+              "value": "yes"
+            },
+            {
+              "label": "Hayır",
+              "value": "no"
+            }
+          ],
+          "validate": {
+            "required": true
+          }
+        },
+        {
+          "type": "textarea",
+          "key": "yesComment",
+          "label": "Evet — açıklama",
+          "input": true,
+          "rows": 3,
+          "editor": "",
+          "validate": {
+            "required": false,
+            "maxLength": 2000
+          },
+          "conditional": {
+            "show": true,
+            "when": "service.selection",
+            "eq": "yes"
+          }
+        },
+        {
+          "type": "textarea",
+          "key": "noComment",
+          "label": "Hayır — açıklama",
+          "input": true,
+          "rows": 3,
+          "editor": "",
+          "validate": {
+            "required": true,
+            "maxLength": 2000
+          },
+          "conditional": {
+            "show": true,
+            "when": "service.selection",
+            "eq": "no"
+          }
+        }
+      ]
+    }
+  ]
+}

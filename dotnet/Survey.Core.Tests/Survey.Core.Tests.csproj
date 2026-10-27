@@ -8,4 +8,4 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Survey.Core/Survey.Core.csproj" /></ItemGroup>
   <ItemGroup><None Include="../../contracts/choice-comment.schema.json" Link="choice-comment.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
-</Project>
+<ItemGroup><None Include="../../contracts/conditional.schema.json" Link="conditional.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>

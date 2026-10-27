@@ -6,7 +6,7 @@ namespace Survey.Core;
 
 /// <summary>
 /// Validates the deliberately small server contract: text, choices and containers.
-/// Unsupported Form.io settings fail closed, including scripts, HTML, remote data and conditions.
+/// Unsupported Form.io settings fail closed, including scripts, HTML and remote data. Conditions use a restricted choice-equality contract.
 /// Raw builder output must be mapped to this contract before publication; do not strip unknown rules silently.
 /// </summary>
 public static partial class SurveyContract
@@ -22,6 +22,7 @@ public static partial class SurveyContract
         if (Text(schema, "display", "$") != "form") Fail("$.display", "Only form display is supported.");
         var count = 0;
         Components(Required(schema, "components", "$"), "$", 0, ref count);
+        Conditions(schema.GetProperty("components"), "", new Dictionary<string, JsonElement>());
     }
 
     /// <summary>
@@ -32,7 +33,7 @@ public static partial class SurveyContract
     {
         ValidateSchema(publishedSchema);
         CheckSize(answers);
-        Answers(publishedSchema.GetProperty("components"), answers, "$answers");
+        Answers(publishedSchema.GetProperty("components"), answers, "$answers", answers);
     }
 
     private static void Components(JsonElement components, string path, int depth, ref int count)
@@ -44,7 +45,7 @@ public static partial class SurveyContract
         {
             if (++count > MaxComponents) Fail(path, "Too many components.");
             Object(component, path, "type", "key", "label", "input", "validate", "components",
-                "tree", "hideLabel", "values", "rows", "editor");
+                "tree", "hideLabel", "values", "rows", "editor", "conditional");
             var key = Text(component, "key", path);
             Identifier(key, path);
             if (!keys.Add(key)) Fail(path, "Duplicate component key.");
@@ -58,7 +59,7 @@ public static partial class SurveyContract
             OptionalBoolean(component, "hideLabel", childPath);
             if (type == "container")
             {
-                Forbid(component, childPath, "validate", "values", "rows", "editor");
+                Forbid(component, childPath, "validate", "values", "rows", "editor", "conditional");
                 if (Required(component, "tree", childPath).ValueKind != JsonValueKind.True)
                     Fail(childPath, "Container tree must be true.");
                 Components(Required(component, "components", childPath), childPath, depth + 1, ref count);
@@ -104,7 +105,7 @@ public static partial class SurveyContract
         }
     }
 
-    private static void Answers(JsonElement components, JsonElement answers, string path)
+    private static void Answers(JsonElement components, JsonElement answers, string path, JsonElement rootAnswers)
     {
         var fields = components.EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
         Object(answers, path, fields.Keys.ToArray());
@@ -117,7 +118,12 @@ public static partial class SurveyContract
             if (type == "container")
             {
                 // Missing containers must still enforce required children.
-                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath);
+                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath, rootAnswers);
+                continue;
+            }
+            if (!Visible(field, rootAnswers))
+            {
+                if (!EmptyHidden(field, value)) Fail(childPath, "Hidden fields cannot contain an answer.");
                 continue;
             }
             field.TryGetProperty("validate", out var validation);
@@ -154,6 +160,47 @@ public static partial class SurveyContract
                     Fail(childPath, "Answer length is outside allowed bounds.");
             }
         }
+    }
+
+    private static void Conditions(JsonElement components, string prefix, Dictionary<string, JsonElement> sources)
+    {
+        foreach (var field in components.EnumerateArray())
+        {
+            var key = prefix + field.GetProperty("key").GetString();
+            var type = field.GetProperty("type").GetString();
+            if (type == "container") { Conditions(field.GetProperty("components"), key + ".", sources); continue; }
+            if (field.TryGetProperty("conditional", out var condition))
+            {
+                Object(condition, key, "show", "when", "eq");
+                if (Required(condition, "show", key).ValueKind != JsonValueKind.True) Fail(key, "Condition show must be true.");
+                var source = Text(condition, "when", key);
+                var choice = Text(condition, "eq", key);
+                if (!sources.TryGetValue(source, out var sourceField) ||
+                    !sourceField.GetProperty("values").EnumerateArray().Any(v => v.GetProperty("value").GetString() == choice))
+                    Fail(key, "Condition must reference a preceding unconditional choice and one of its values.");
+            }
+            else if (type is "radio" or "selectboxes") sources.Add(key, field);
+        }
+    }
+
+    private static bool Visible(JsonElement field, JsonElement rootAnswers)
+    {
+        if (!field.TryGetProperty("conditional", out var condition)) return true;
+        var selected = rootAnswers;
+        foreach (var part in condition.GetProperty("when").GetString()!.Split('.'))
+            if (selected.ValueKind != JsonValueKind.Object || !selected.TryGetProperty(part, out selected)) return false;
+        var expected = condition.GetProperty("eq").GetString()!;
+        return selected.ValueKind == JsonValueKind.String ? selected.GetString() == expected :
+            selected.ValueKind == JsonValueKind.Object && selected.TryGetProperty(expected, out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    private static bool EmptyHidden(JsonElement field, JsonElement value)
+    {
+        if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (field.GetProperty("type").GetString() != "selectboxes")
+            return value.ValueKind == JsonValueKind.String && value.GetString() == "";
+        return value.ValueKind == JsonValueKind.Object && value.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.False &&
+            field.GetProperty("values").EnumerateArray().Any(v => v.GetProperty("value").GetString() == p.Name));
     }
 
     private static readonly JsonElement EmptyObject = JsonSerializer.SerializeToElement(new { });
