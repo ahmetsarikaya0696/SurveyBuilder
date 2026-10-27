@@ -24,6 +24,17 @@ public static class SurveyEndpoints
     /// <summary>Maps bearer-token endpoints. Cookie-based hosts should proxy through their own antiforgery-protected BFF.</summary>
     public static void MapSurveyApi(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/health/live", () => Results.Ok(new { status = "live" })).AllowAnonymous();
+        endpoints.MapGet("/health/ready", async (IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+        {
+            try
+            {
+                await using var db = await factory.CreateDbContextAsync(ct);
+                return await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any()
+                    ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested) { return Results.StatusCode(503); }
+        }).AllowAnonymous();
         endpoints.MapPost("/api/applications", async (RegisterApplication request, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await new ApplicationRegistry(factory).RegisterAsync(request.Code, request.Name, ct)))
             .RequireAuthorization("SurveyPlatformAdmin");

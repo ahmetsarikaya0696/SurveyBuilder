@@ -20,14 +20,23 @@ var path = Path.Combine(Path.GetTempPath(), $"survey-http-{Guid.NewGuid():N}.db"
 var builder = WebApplication.CreateBuilder();
 builder.WebHost.UseTestServer();
 builder.Logging.ClearProviders();
-builder.Services.AddDbContextFactory<SurveyDbContext>(o => o.UseSqlite($"Data Source={path};Pooling=False"));
+var sql = Environment.GetEnvironmentVariable("SURVEY_TEST_SQLSERVER");
+var sqlConnection = string.IsNullOrWhiteSpace(sql) ? null : new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(sql)
+    { InitialCatalog = $"SurveyHttpTest_{Guid.NewGuid():N}", Pooling = false }.ToString();
+builder.Services.AddDbContextFactory<SurveyDbContext>(o =>
+{
+    if (sqlConnection is null) o.UseSqlite($"Data Source={path};Pooling=False"); else o.UseSqlServer(sqlConnection);
+});
 // Test-only scheme: production host exclusively uses JWT bearer validation.
 builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", _ => { });
 builder.Services.AddSurveyApi();
 await using var app = builder.Build();
 app.UseAuthentication(); app.UseAuthorization(); app.UseMiddleware<SurveyHttpBoundary>(); app.MapSurveyApi();
 var factory = app.Services.GetRequiredService<IDbContextFactory<SurveyDbContext>>();
-await using (var db = await factory.CreateDbContextAsync()) await db.Database.EnsureCreatedAsync();
+await using (var db = await factory.CreateDbContextAsync())
+{
+    if (sqlConnection is null) await db.Database.EnsureCreatedAsync(); else await db.Database.MigrateAsync();
+}
 var registry = new ApplicationRegistry(factory);
 var x = await registry.RegisterAsync("X", "X App");
 var y = await registry.RegisterAsync("Y", "Y App");
@@ -148,6 +157,18 @@ try
         Equal(HttpStatusCode.NotFound, (await http.SendAsync(wrong)).StatusCode);
         using var list = Request(HttpMethod.Get, "/api/platform/applications/", "platform");
         Equal(HttpStatusCode.OK, (await http.SendAsync(list)).StatusCode);
+    });
+    await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
+    {
+        var live = await http.GetAsync("/health/live");
+        Equal(HttpStatusCode.OK, live.StatusCode);
+        if (!live.Headers.Contains("X-Correlation-ID")) throw new Exception("Missing correlation identity.");
+        Equal(sqlConnection is null ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK, (await http.GetAsync("/health/ready")).StatusCode);
+        await using (var db = await factory.CreateDbContextAsync()) await db.Database.EnsureDeletedAsync();
+        var notReady = await http.GetAsync("/health/ready");
+        Equal(HttpStatusCode.ServiceUnavailable, notReady.StatusCode);
+        Equal("", await notReady.Content.ReadAsStringAsync());
+        Equal(HttpStatusCode.OK, (await http.GetAsync("/health/live")).StatusCode);
     });
     Console.WriteLine($"Passed {count} HTTP/client integration tests.");
 }
