@@ -1,4 +1,4 @@
-# SurveyBuilder — MVC + Blazor anket altyapısı
+# SurveyBuilder — merkezi anket servisi ve .NET modülleri
 
 Form.io.js üzerine kurulan, ASP.NET MVC yönetim ekranında anket tasarlamak ve
 Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altyapısı.
@@ -6,6 +6,14 @@ Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altya
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
 .NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
 HTTP/MVC/Blazor uçtan uca entegrasyonu, yetkilendirme ve raporlama henüz tamamlanmadı.
+
+## Hedef mimari ve geliştirme takibi
+
+Tek merkezi API ve SQL Server; uygulamalar yalnızca NuGet istemcileri/MVC/Blazor UI
+üzerinden bağlanır. Tüketici uygulamalara EF Core veya veritabanı erişimi verilmez.
+ApplicationId erişim sınırıdır; ApplicationCode yalnızca kullanıcıya görünen sabit koddur.
+
+Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
 
 ## Kaynak ve bakım yaklaşımı
 
