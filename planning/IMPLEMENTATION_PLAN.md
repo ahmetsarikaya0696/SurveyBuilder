@@ -10,37 +10,37 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 ## T01 — Merkezi mimari ve uygulama kapsamı
 - [x] Mevcut domain, doğrulama, EF Core ve migration temelini koru.
 - [x] Merkezi servis / istemci / UI sorumluluklarını tanımla.
-- [ ] Uygulama kimliğini zorunlu hale getir.
-  - [ ] ApplicationId, benzersiz ApplicationCode ve görünen ad kaydı.
-  - [ ] Anket → uygulama foreign key; eski verinin kontrollü sahiplik ataması.
-  - [ ] Uygulama bağlamını yalnızca doğrulanmış kimlikten üret; request gövdesine güvenme.
-  - [ ] Listeleme, okuma, düzenleme, yayınlama, kapatma ve cevaplamada kapsam uygula.
-  - [ ] X → Y erişimini ve aynı subject değerinin bağımsız uygulamalarda kullanımını test et.
-- [ ] SQL Server migration ve model snapshot uyumunu doğrula.
+- [x] Uygulama kimliğini zorunlu hale getir.
+  - [x] ApplicationId, benzersiz ApplicationCode ve görünen ad kaydı.
+  - [x] Anket → uygulama foreign key; eski verinin kontrollü sahiplik ataması.
+  - [x] Uygulama bağlamını yalnızca doğrulanmış kimlikten üret; request gövdesine güvenme.
+  - [x] Listeleme, okuma, düzenleme, yayınlama, kapatma ve cevaplamada kapsam uygula.
+  - [x] X → Y erişimini ve aynı subject değerinin bağımsız uygulamalarda kullanımını test et.
+- [x] SQL Server migration ve model snapshot uyumunu doğrula.
 
 ## T02 — Merkezi HTTP API ve yetkilendirme
-- [ ] Çalıştırılabilir ASP.NET Core API host'u.
-  - [ ] SQL bağlantısını ve JWT authority/audience değerlerini dış konfigürasyondan al.
-  - [ ] Yönetim / cevaplama izinlerini ayır; uygulama kaydını merkezi yöneticiye sınırla.
-  - [ ] Uygulama kimliği ve cevap sahibini doğrulanmış claim'lerden türet.
-- [ ] Yönetim endpoint'leri.
-  - [ ] Anket oluşturma, sayfalı listeleme ve sürüm geçmişi.
-  - [ ] Taslak düzenleme, yeni versiyon, yayınlama ve kapatma.
-  - [ ] Concurrency token ile kayıp güncellemeyi engelle.
-- [ ] Cevaplama endpoint'leri.
-  - [ ] Yalnızca yayınlanmış sürümü göster; taslak/geçmişi cevaplayana açma.
-  - [ ] Sunucu şemasıyla doğrula ve cevap kaydet; aynı gönderime aynı makbuz.
-- [ ] Hata ve HTTP sözleşmesi.
-  - [ ] 400/401/403/404/409/413 ayrımı; iç hata/bağlantı ayrıntısı sızdırma.
-  - [ ] JSON boyut/derinlik sınırı ve iptal desteği.
-  - [ ] Gerçek HTTP pipeline üzerinden yetki, izolasyon ve concurrency testleri.
+- [x] Çalıştırılabilir ASP.NET Core API host'u.
+  - [x] SQL bağlantısını ve JWT authority/audience değerlerini dış konfigürasyondan al.
+  - [x] Yönetim / cevaplama izinlerini ayır; uygulama kaydını merkezi yöneticiye sınırla.
+  - [x] Uygulama kimliği ve cevap sahibini doğrulanmış claim'lerden türet.
+- [x] Yönetim endpoint'leri.
+  - [x] Anket oluşturma, sayfalı listeleme ve sürüm geçmişi.
+  - [x] Taslak düzenleme, yeni versiyon, yayınlama ve kapatma.
+  - [x] Concurrency token ile kayıp güncellemeyi engelle.
+- [x] Cevaplama endpoint'leri.
+  - [x] Yalnızca yayınlanmış sürümü göster; taslak/geçmişi cevaplayana açma.
+  - [x] Sunucu şemasıyla doğrula ve cevap kaydet; aynı gönderime aynı makbuz.
+- [x] Hata ve HTTP sözleşmesi.
+  - [x] 400/401/403/404/409/413 ayrımı; iç hata/bağlantı ayrıntısı sızdırma.
+  - [x] JSON boyut/derinlik sınırı ve iptal desteği.
+  - [x] Gerçek HTTP pipeline üzerinden yetki, izolasyon ve concurrency testleri.
 
 ## T03 — Builder → sunucu sözleşmesi
-- [ ] Form.io 5.7 çıktısını desteklenen sözleşmeye dönüştür.
-  - [ ] Etkisiz varsayılanları açıkça tanı; bilinmeyen etkin kuralı sessizce silme.
-  - [ ] Soru anahtarları, zorunluluk, metin sınırları ve seçenekleri koru.
-  - [ ] Desteklenmeyen ayarı yoluyla birlikte kullanıcıya bildir.
-- [ ] Gerçek Builder çıktısı → dönüştürme → C# doğrulama sözleşme testleri.
+- [x] Form.io 5.7 çıktısını desteklenen sözleşmeye dönüştür.
+  - [x] Etkisiz varsayılanları açıkça tanı; bilinmeyen etkin kuralı sessizce silme.
+  - [x] Soru anahtarları, zorunluluk, metin sınırları ve seçenekleri koru.
+  - [x] Desteklenmeyen ayarı yoluyla birlikte kullanıcıya bildir.
+- [x] Gerçek Builder çıktısı → dönüştürme → C# doğrulama sözleşme testleri.
 - [ ] Yönetici taslak kaydetme ve yayınlama akışını API'ye bağla.
 
 ## T04 — NuGet .NET istemcisi

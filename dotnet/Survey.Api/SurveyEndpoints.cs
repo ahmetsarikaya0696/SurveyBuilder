@@ -1,0 +1,72 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Survey.Persistence;
+
+namespace Survey.Api;
+
+/// <summary>Central API integration. Application and subject identities are derived exclusively from validated claims.</summary>
+public static class SurveyEndpoints
+{
+    /// <summary>Registers policies without changing the host's authentication scheme.</summary>
+    public static IServiceCollection AddSurveyApi(this IServiceCollection services)
+    {
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy("SurveyPlatformAdmin", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.platform"));
+            options.AddPolicy("SurveyManager", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.manage").RequireAssertion(c => HasScope(c.User)));
+            options.AddPolicy("SurveyRespondent", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.respond").RequireAssertion(c => HasScope(c.User) && ValidSubject(c.User)));
+        });
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.MaxDepth = 30);
+        return services;
+    }
+
+    /// <summary>Maps bearer-token endpoints. Cookie-based hosts should proxy through their own antiforgery-protected BFF.</summary>
+    public static void MapSurveyApi(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/applications", async (RegisterApplication request, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new ApplicationRegistry(factory).RegisterAsync(request.Code, request.Name, ct)))
+            .RequireAuthorization("SurveyPlatformAdmin");
+
+        var management = endpoints.MapGroup("/api/management/surveys").RequireAuthorization("SurveyManager");
+        management.MapGet("/", async (int? skip, int? take, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).ListAsync(skip ?? 0, take ?? 25, ct)));
+        management.MapPost("/", async (CreateSurvey request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).CreateAsync(request.Title, request.Schema, ct)));
+        management.MapGet("/{id:guid}", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).GetAsync(id, ct)));
+        management.MapPut("/{id:guid}/versions/{versionId:guid}", async (Guid id, Guid versionId, EditSurvey request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).EditDraftAsync(id, request.Revision, versionId, request.Title, request.Schema, ct)));
+        management.MapPost("/{id:guid}/versions", async (Guid id, RevisionRequest request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).StartRevisionAsync(id, request.Revision, ct)));
+        management.MapPost("/{id:guid}/versions/{versionId:guid}/publish", async (Guid id, Guid versionId, RevisionRequest request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).PublishAsync(id, request.Revision, versionId, ct)));
+        management.MapPost("/{id:guid}/versions/{versionId:guid}/close", async (Guid id, Guid versionId, RevisionRequest request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).CloseAsync(id, request.Revision, versionId, ct)));
+
+        var respondent = endpoints.MapGroup("/api/surveys").RequireAuthorization("SurveyRespondent");
+        respondent.MapGet("/{id:guid}", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).GetPublishedAsync(id, ct)));
+        respondent.MapPost("/{id:guid}/versions/{versionId:guid}/responses", async (Guid id, Guid versionId, SubmitResponse request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).SubmitAsync(id, versionId, context.User.FindFirstValue("sub")!, request.Answers, ct)));
+    }
+
+    private static SurveyService Service(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
+        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));
+
+    private static bool HasScope(ClaimsPrincipal principal) => principal.FindAll("application_id").Count() == 1 &&
+        Guid.TryParse(principal.FindFirstValue("application_id"), out var id) && id != Guid.Empty;
+
+    private static bool ValidSubject(ClaimsPrincipal principal)
+    {
+        var subjects = principal.FindAll("sub").ToArray();
+        return subjects.Length == 1 && !string.IsNullOrWhiteSpace(subjects[0].Value) &&
+            subjects[0].Value.Length <= 200 && subjects[0].Value == subjects[0].Value.Trim();
+    }
+}
+
+public sealed record RegisterApplication(string Code, string Name);
+public sealed record CreateSurvey(string Title, JsonElement Schema);
+public sealed record EditSurvey(Guid Revision, string Title, JsonElement Schema);
+public sealed record RevisionRequest(Guid Revision);
+public sealed record SubmitResponse(JsonElement Answers);

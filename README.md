@@ -5,13 +5,15 @@ Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altya
 
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
 .NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
-HTTP/MVC/Blazor uçtan uca entegrasyonu, yetkilendirme ve raporlama henüz tamamlanmadı.
+Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC/Blazor uçtan uca entegrasyonu ve raporlama geliştirme aşamasında.
 
 ## Hedef mimari ve geliştirme takibi
 
 Tek merkezi API ve SQL Server; uygulamalar yalnızca NuGet istemcileri/MVC/Blazor UI
 üzerinden bağlanır. Tüketici uygulamalara EF Core veya veritabanı erişimi verilmez.
 ApplicationId erişim sınırıdır; ApplicationCode yalnızca kullanıcıya görünen sabit koddur.
+
+Kurulum ve token sözleşmesi: [CENTRAL_SERVICE.md](planning/CENTRAL_SERVICE.md).
 
 Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
 
@@ -144,8 +146,8 @@ API ayrıca JSON parse edilmeden önce request boyutunu ve derinliğini sınırl
 **Bu dar bir sunucu sözleşmesidir; genel Form.io şema doğrulayıcısı değildir.**
 `createChoiceWithComment` çıktısı ortak fixture ile iki dilde test edilir. Ham Form.io
 Builder çıktısındaki ek özellikler otomatik kabul edilmez: desteklenmeyen özellikler,
-JavaScript, koşullar, rich text ve uzaktan veri ayarları reddedilir. Builder → sunucu
-sözleşmesi dönüşümü ve yöneticiye uyumsuz ayarları bildiren ekran henüz yapılmadı.
+JavaScript, koşullar, rich text ve uzaktan veri ayarları reddedilir. `toSurveyContract` adaptörü sabitlenmiş Builder çıktısını dönüştürür; bilinmeyen etkin
+ayarları yoluyla birlikte reddeder. MVC ekran entegrasyonu geliştirilmektedir.
 Bilinmeyen kuralları sessizce silerek yayınlamayın; anketin anlamını değiştirebilir.
 Cevap metinlerini HTML olarak render etmeyin; çıktı encoding host uygulamanın sorumluluğudur.
 
