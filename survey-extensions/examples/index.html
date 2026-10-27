@@ -3,35 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Anket oluşturma ve cevaplama</title>
+  <meta name="theme-color" content="#111827">
+  <title>SurveyBuilder | Anket Tasarım Stüdyosu</title>
+  <link rel="stylesheet" href="../node_modules/bootstrap/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="../node_modules/@formio/js/dist/formio.full.min.css">
-  <style>body{margin:2rem auto;max-width:1100px;padding:0 1rem}section{margin:2rem 0}pre{white-space:pre-wrap}button{margin:.4rem}</style>
+  <link rel="stylesheet" href="./demo.css">
 </head>
 <body>
-  <h1>Anket oluşturma ve cevaplama</h1>
-  <p>Bu örnek yalnızca tarayıcı belleğinde çalışır. Veriler sunucuya kaydedilmez.</p>
-  <section aria-label="Anket tasarımcısı"><div id="builder"></div></section>
-  <button id="preview" type="button">Cevaplama önizlemesini yenile</button>
-  <section aria-label="Anket cevaplama"><div id="renderer"></div></section>
-  <button id="answers" type="button">Cevap JSON'unu göster</button>
-  <pre id="result" role="status"></pre>
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="brand"><span class="brand-symbol"><i class="bi bi-ui-checks-grid" aria-hidden="true"></i></span>
+        <div><span class="brand-title">SurveyBuilder</span><span class="brand-subtitle">ANKET TASARIM STÜDYOSU</span></div>
+      </div>
+      <span class="app-header-badge"><span class="badge-dot"></span> Canlı demo <span class="version-label">v0.1</span></span>
+    </div>
+  </header>
+  <main class="page-container">
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">TASARLA · ÖNİZLE · TEST ET</div>
+        <h1>Anketleri özgürce oluştur.</h1>
+        <p>Alanları sürükle, sorularını yapılandır ve katılımcının göreceği formu anında incele.</p>
+      </div>
+      <div class="demo-note"><i class="bi bi-shield-check" aria-hidden="true"></i>
+        <span>Bu demo yalnızca tarayıcı belleğinde çalışır. Veriler sunucuya kaydedilmez.</span>
+      </div>
+    </div>
+    <div class="workspace">
+      <section class="workspace-panel builder-panel" aria-label="Anket tasarımcısı">
+        <div class="panel-heading">
+          <div><div class="step-label">01 / TASARIM</div><h2><i class="bi bi-sliders2" aria-hidden="true"></i> Anket Tasarımcısı</h2>
+            <p>Soldaki soru türlerini sürükleyerek anketini düzenle.</p></div>
+          <span class="panel-tag">DÜZENLENEBİLİR</span>
+        </div>
+        <div class="panel-body"><div id="builder" class="formio-host" aria-live="polite"></div></div>
+      </section>
+      <section class="workspace-panel preview-panel" aria-label="Anket cevaplama">
+        <div class="panel-heading">
+          <div><div class="step-label">02 / ÖNİZLEME</div><h2><i class="bi bi-eye" aria-hidden="true"></i> Katılımcı Görünümü</h2>
+            <p>Formunun kullanıcıya nasıl göründüğünü incele.</p></div>
+          <span class="panel-tag preview-tag">CANLI</span>
+        </div>
+        <div class="panel-body preview-body">
+          <button id="preview" type="button" class="btn btn-primary action-button"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Önizlemeyi Güncelle</button>
+          <div class="preview-divider"></div>
+          <div id="renderer" class="formio-host" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+    <section class="workspace-panel response-panel" aria-label="Cevap verileri">
+      <div class="response-row">
+        <div><div class="step-label">03 / ÇIKTI</div><h2><i class="bi bi-braces" aria-hidden="true"></i> Cevap JSON'u</h2>
+          <p>Önizlemedeki alanları doldurup JSON verisini görüntüle.</p></div>
+        <button id="answers" type="button" class="btn btn-outline-primary action-button"><i class="bi bi-code-square" aria-hidden="true"></i> Cevabı Göster</button>
+      </div>
+      <pre id="result" class="response-output" role="status" aria-live="polite">Cevapları görüntülemek için formu doldur ve “Cevabı Göster” butonuna bas.</pre>
+    </section>
+    <footer class="page-footer">SurveyBuilder · Form.io tabanlı örnek arayüz · Bu sürüm kalıcı veri saklamaz.</footer>
+  </main>
   <script src="../node_modules/@formio/js/dist/formio.full.min.js"></script>
   <script type="module">
     import { createChoiceWithComment } from '../src/schema.js';
     import { createSurveyInterop } from '../src/interop.js';
-    const api = createSurveyInterop(window.Formio);
     const builder = document.getElementById('builder');
     const renderer = document.getElementById('renderer');
     const output = document.getElementById('result');
     const previewButton = document.getElementById('preview');
     const answersButton = document.getElementById('answers');
+    const api = createSurveyInterop(window.Formio);
     async function preview() {
       previewButton.disabled = answersButton.disabled = true;
       try {
         const schema = await api.getSchema(builder);
         await api.dispose(renderer);
         await api.mountRenderer(renderer, schema);
-        output.textContent = '';
+        output.textContent = 'Önizleme güncellendi. Cevap verilerini görmek için formu doldur.';
       } catch (error) { output.textContent = error.message; }
       finally { previewButton.disabled = answersButton.disabled = false; }
     }

@@ -16,6 +16,8 @@
   },
   "devDependencies": {
     "@formio/js": "5.7.0",
+    "bootstrap": "5.3.8",
+    "bootstrap-icons": "1.11.3",
     "jsdom": "22.1.0"
   }
 }
