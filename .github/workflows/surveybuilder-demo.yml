@@ -36,6 +36,33 @@ jobs:
         run: test -n "$VERCEL_TOKEN" || { echo 'Configure VERCEL_TOKEN in GitHub production environment secrets'; exit 1; }
       - name: Install pinned Vercel CLI
         run: npm install --global vercel@48.1.0
+      - name: Verify Vercel token scope and project access
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_g9va7vIh4mc7vIYsNAGqXa4k
+          VERCEL_PROJECT_ID: prj_AXiDzS1WMRWVOfldOl9IFLaZxXTn
+        run: |
+          node --input-type=module <<'NODE'
+          const teamId = process.env.VERCEL_ORG_ID;
+          const projectId = process.env.VERCEL_PROJECT_ID;
+          const endpoints = [
+            ['user', 'https://api.vercel.com/v2/user'],
+            ['team', `https://api.vercel.com/teams/${teamId}`],
+            ['project', `https://api.vercel.com/v9/projects/${projectId}?teamId=${teamId}`],
+          ];
+          const statuses = {};
+          for (const [key, url] of endpoints) {
+            const response = await fetch(url, {
+              headers: { authorization: `Bearer ${process.env.VERCEL_TOKEN}` },
+            });
+            statuses[key] = response.status;
+            console.log(`Vercel API ${key}: HTTP ${response.status}`);
+          }
+          if (statuses.team !== 200 || statuses.project !== 200) {
+            console.error('Vercel token lacks access to the target team/project. Create a team-scoped token for ahmetsarikaya0696-8994 and update the production VERCEL_TOKEN secret.');
+            process.exit(1);
+          }
+          NODE
       - name: Deploy production
         run: vercel deploy --yes --prod --token="$VERCEL_TOKEN"
         env:
