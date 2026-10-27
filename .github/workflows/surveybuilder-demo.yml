@@ -37,7 +37,7 @@ jobs:
       - name: Install pinned Vercel CLI
         run: npm install --global vercel@48.1.0
       - name: Deploy production
-        run: vercel deploy --yes --prod
+        run: vercel deploy --yes --prod --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_g9va7vIh4mc7vIYsNAGqXa4k
