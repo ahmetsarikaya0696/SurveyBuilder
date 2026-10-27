@@ -41,33 +41,33 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
   - [x] Soru anahtarları, zorunluluk, metin sınırları ve seçenekleri koru.
   - [x] Desteklenmeyen ayarı yoluyla birlikte kullanıcıya bildir.
 - [x] Gerçek Builder çıktısı → dönüştürme → C# doğrulama sözleşme testleri.
-- [ ] Yönetici taslak kaydetme ve yayınlama akışını API'ye bağla.
+- [x] Yönetici taslak kaydetme ve yayınlama akışını API'ye bağla.
 
 ## T04 — NuGet .NET istemcisi
-- [ ] `SurveyBuilder.Client`: HttpClient tabanlı, EF Core bağımlılığı olmayan istemci.
-  - [ ] DTO ve hata sözleşmelerini paylaş; backend entity'lerini dışarı taşıma.
-  - [ ] `AddSurveyClient`, BaseAddress ve token sağlayıcısı entegrasyonu.
-  - [ ] Listeleme, CRUD yaşam döngüsü, yayınlanmış sürüm ve cevap API'leri.
-  - [ ] CancellationToken, timeout, hata bilgisi; POST'a kör otomatik retry yapma.
-- [ ] Pack metadata, preview sürümü, XML documentation ve lisans bildirimleri.
-- [ ] Üretilen nupkg'yi yerel feed'den temiz tüketici projeye kur ve derle.
+- [x] `SurveyBuilder.Client`: HttpClient tabanlı, EF Core bağımlılığı olmayan istemci.
+  - [x] DTO ve hata sözleşmelerini paylaş; backend entity'lerini dışarı taşıma.
+  - [x] `AddSurveyClient`, BaseAddress ve token sağlayıcısı entegrasyonu.
+  - [x] Listeleme, CRUD yaşam döngüsü, yayınlanmış sürüm ve cevap API'leri.
+  - [x] CancellationToken, timeout, hata bilgisi; POST'a kör otomatik retry yapma.
+- [x] Pack metadata, preview sürümü, XML documentation ve lisans bildirimleri.
+- [x] Üretilen nupkg'yi yerel feed'den temiz tüketici projeye kur ve derle.
 
 ## T05 — MVC yönetim UI paketi
-- [ ] Razor Class Library: Builder, liste, sürüm durumu ve önizleme.
-- [ ] Form.io ve modül JS/CSS dosyalarını static web assets ile paketle.
-- [ ] Host cookie yetkisi + antiforgery ile BFF istekleri; merkezi token tarayıcıya çıkmasın.
-- [ ] Çakışma ve doğrulama hatalarını taslağı kaybetmeden göster.
-- [ ] Tüketici projede npm/CDN/dosya kopyalama gerektirmeyen kurulum testi.
+- [x] Razor Class Library: Builder, liste, sürüm durumu ve önizleme.
+- [x] Form.io ve modül JS/CSS dosyalarını static web assets ile paketle.
+- [x] Host cookie yetkisi + antiforgery ile BFF istekleri; merkezi token tarayıcıya çıkmasın.
+- [x] Çakışma ve doğrulama hatalarını taslağı kaybetmeden göster.
+- [x] Tüketici projede npm/CDN/dosya kopyalama gerektirmeyen kurulum testi.
 
 ## T06 — Blazor cevaplama UI paketi
-- [ ] `SurveyForm` bileşeni: anket yükleme, cevap doğrulama ve gönderim.
-- [ ] Loading/error/success ve çift tıklama kontrolü; OnCompleted callback.
-- [ ] JS Interop mount/dispose, parametre değişimi ve bağlantı kopması.
+- [x] `SurveyForm` bileşeni: anket yükleme, cevap doğrulama ve gönderim.
+- [x] Loading/error/success ve çift tıklama kontrolü; OnCompleted callback.
+- [x] JS Interop mount/dispose, parametre değişimi ve bağlantı kopması.
 - [ ] Server ve WebAssembly için host üzerinden token güvenliği; gizli anahtar bundle'a girmez.
-- [ ] Nupkg üzerinden gerçek Blazor tüketici derlemesi ve bileşen testleri.
+- [x] Nupkg üzerinden gerçek Blazor tüketici derlemesi ve bileşen testleri.
 
 ## T07 — X / Y örnek uygulamaları ve uçtan uca doğrulama
-- [ ] Tek merkezi servise bağlanan X ve Y örnekleri.
+- [x] Tek merkezi servise bağlanan X ve Y örnekleri.
 - [ ] MVC'de oluştur → yayınla → Blazor'da cevapla → merkezde sonucu gör.
 - [ ] X/Y liste ve erişim izolasyonu; aynı kullanıcı kimliği ile bağımsız cevaplar.
 - [ ] Gerçek tarayıcı testi: yeniden yükleme, hata düzeltme, eski sürüm ve tekrar gönderim.
@@ -102,3 +102,13 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 Tüm tasklar yalnızca kod, test ve kullanım belgesi birlikte mevcutsa tamamlanır.
 Harici ortam gerektiren işler kanıt olmadan kapatılmaz. Kod çalışma alanı, test sonuçları ve
 commitler kalıcı ilerleme noktasıdır; kota nedeniyle kesilen oturum kendi kendine yeniden başlamaz.
+
+## Son doğrulama kaydı
+
+- MVC: 5 HTTP/antiforgery/statik dosya testi.
+- Blazor: 3 bUnit davranış/yaşam döngüsü kontrolü.
+- JavaScript: 13 test (geç yüklenen renderer temizliği dahil).
+- Üç preview nupkg üretildi; MVC/Blazor paketleri temiz tüketici projede derlendi.
+- X/Y örneğinde gerçek JWT + HTTP + SQLite zinciri çalıştı; bu bir gerçek tarayıcı testi değildir.
+- Chromium başlatma socket kısıtı nedeniyle engellendi; tarayıcı testi açık bırakıldı.
+- SQL Server canlı doğrulaması, gerçek kimlik sağlayıcısı ve private feed yayını henüz tamamlanmadı.

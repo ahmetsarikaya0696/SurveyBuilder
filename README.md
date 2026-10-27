@@ -5,7 +5,7 @@ Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altya
 
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
 .NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
-Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC/Blazor uçtan uca entegrasyonu ve raporlama geliştirme aşamasında.
+Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC ve Blazor preview UI paketleri eklendi. Gerçek tarayıcı/SQL Server doğrulaması ve raporlama henüz tamamlanmadı.
 
 ## Hedef mimari ve geliştirme takibi
 
@@ -147,7 +147,7 @@ API ayrıca JSON parse edilmeden önce request boyutunu ve derinliğini sınırl
 `createChoiceWithComment` çıktısı ortak fixture ile iki dilde test edilir. Ham Form.io
 Builder çıktısındaki ek özellikler otomatik kabul edilmez: desteklenmeyen özellikler,
 JavaScript, koşullar, rich text ve uzaktan veri ayarları reddedilir. `toSurveyContract` adaptörü sabitlenmiş Builder çıktısını dönüştürür; bilinmeyen etkin
-ayarları yoluyla birlikte reddeder. MVC ekran entegrasyonu geliştirilmektedir.
+ayarları yoluyla birlikte reddeder. MVC ekranı bu adaptörü kaydetme ve önizleme sırasında kullanır.
 Bilinmeyen kuralları sessizce silerek yayınlamayın; anketin anlamını değiştirebilir.
 Cevap metinlerini HTML olarak render etmeyin; çıktı encoding host uygulamanın sorumluluğudur.
 
@@ -220,3 +220,27 @@ ne yaptığını tekrarlamak yerine nedenlerini ve yaşam döngüsü sınırlar�
 
 Upstream çekirdeği değişirse onun test/lint/type-check ve etkilenen bağımlı paket testleri
 ayrıca çalıştırılmalıdır. Bu repo kopyası upstream monorepo'daki tüm bağımlı paketleri içermez.
+
+## UI paketleri ve yerel X/Y örneği
+
+- `SurveyBuilder.Mvc`: `AddSurveyBuilderMvc()`; `/survey-builder` yönetim ekranı.
+- `SurveyBuilder.Blazor`: `<SurveyForm SurveyId="@id" OnCompleted="@callback" />`.
+- Her iki paket JS, Form.io, Bootstrap ve ikon/font dosyalarını içerir. Tüketici projede npm/CDN gerekmez.
+- Bootstrap stilleri globaldir; host temasına etkisi entegrasyonda değerlendirilmelidir.
+- `dotnet/samples/UiPackageConsumer` yalnızca PackageReference kullanır.
+- `dotnet/samples/Survey.SampleHost` merkezi API + X/Y tüketicilerini loopback üzerinde başlatır;
+  **yalnızca Development ortamı içindir, üretime dağıtılmamalıdır.**
+
+```sh
+npm ci --ignore-scripts --prefix survey-extensions
+dotnet build dotnet/samples/Survey.SampleHost
+python scripts/smoke-central-sample.py
+dotnet run --project dotnet/Survey.Ui.Tests
+dotnet run --project dotnet/Survey.Blazor.Tests
+```
+
+Örneği elle açmak için `ASPNETCORE_ENVIRONMENT=Development` ile SampleHost'u çalıştırın.
+X: `http://127.0.0.1:5091/sample/sign-in`, Y: `http://127.0.0.1:5092/sample/sign-in`.
+Oturum açma kısayolu ve geçici JWT anahtarı yalnızca örnek host'tadır; NuGet modüllerine dahil değildir.
+Merkezi örnek servis SQLite kullanır. `smoke-central-sample.py`, HTTP zincirini doğrular;
+gerçek tarayıcı etkileşiminin veya SQL Server testinin yerine geçmez.
