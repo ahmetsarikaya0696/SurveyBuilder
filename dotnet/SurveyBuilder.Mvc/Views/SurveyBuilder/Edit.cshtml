@@ -1,0 +1,19 @@
+@using System.Text.Json
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@model SurveyBuilder.Client.SurveyDetails
+@{ Layout = null; var version = Model?.Versions.Last(); var tokens = Antiforgery.GetAndStoreTokens(Context); }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket düzenleme</title>
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap.min.css")">
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap-icons.min.css")">
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"></head>
+<body><main class="container py-4" id="survey-editor" data-base="@Url.Content("~/survey-builder/")" data-state="@(version?.Status.ToString() ?? "Draft")">
+<h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
+<label for="title">Anket başlığı</label><input id="title" maxlength="200" value="@version?.Title">
+<input id="csrf" type="hidden" value="@tokens.RequestToken">
+<textarea id="initial" hidden>@(Model is null ? "null" : JsonSerializer.Serialize(Model, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</textarea>
+<div id="builder" aria-label="Anket tasarımcısı"></div>
+<button id="save" type="button">Taslağı kaydet</button><button id="publish" type="button">Kaydet ve yayınla</button>
+<button id="revision" type="button">Yeni sürüm oluştur</button><button id="close" type="button">Anketi kapat</button>
+<button id="preview" type="button">Önizle</button><p id="message" role="status" aria-live="polite"></p><div id="preview-host"></div>
+</main><script src="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.js")"></script>
+<script type="module" src="@Url.Content("~/_content/SurveyBuilder.Mvc/editor.js")"></script></body></html>

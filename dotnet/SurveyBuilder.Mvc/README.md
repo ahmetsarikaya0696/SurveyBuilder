@@ -1,0 +1,16 @@
+# SurveyBuilder.Mvc (preview)
+
+Add the central client and host token provider, then call `services.AddSurveyBuilderMvc()`.
+Enable static files, authentication, authorization and `app.MapControllers()` in the host.
+The compiled management views are served under `/survey-builder`.
+
+The default `SurveyBuilderAdmin` policy requires the authenticated `SurveyAdministrator` role.
+Replace this named policy after registration if your host uses another authorization rule.
+Cookie mutations require antiforgery. The central API token stays in the server-side token provider;
+no identity-provider secrets are sent to the browser. Use a per-user management token.
+
+Form.io 5.7.0 and adapter JS/CSS are included as static web assets. Consumers do not need npm,
+a CDN, or manual asset copying. Package maintainers run `npm ci --ignore-scripts` in
+`survey-extensions` before building or packing. Original MIT notice is included in the nupkg.
+
+Current UI is a functional preview, not a completed accessibility/localization audit.

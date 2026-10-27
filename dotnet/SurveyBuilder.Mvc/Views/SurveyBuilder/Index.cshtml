@@ -1,0 +1,6 @@
+@model IReadOnlyList<SurveyBuilder.Client.SurveyListItem>
+@{ Layout = null; }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket yönetimi</title></head>
+<body><main><h1>Anketler</h1><p>Bu uygulamanın ilk 25 anketi listelenir.</p><a href="@Url.Content("~/survey-builder/edit")">Yeni anket</a>
+<ul>@foreach (var survey in Model) { <li><a href="@Url.Content("~/survey-builder/edit/" + survey.Id)">@survey.Title</a></li> }</ul>
+</main></body></html>

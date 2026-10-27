@@ -19,3 +19,12 @@ resources/latest.json
 # .NET survey projects
 dotnet/**/bin/
 dotnet/**/obj/
+
+# UI assets are generated from pinned npm dependencies and shared adapter sources.
+dotnet/SurveyBuilder.*/wwwroot/formio*.js
+dotnet/SurveyBuilder.*/wwwroot/formio*.css
+dotnet/SurveyBuilder.*/wwwroot/bootstrap*.css
+dotnet/SurveyBuilder.*/wwwroot/fonts/
+dotnet/SurveyBuilder.*/wwwroot/schema.js
+dotnet/SurveyBuilder.*/wwwroot/interop.js
+dotnet/SurveyBuilder.*/wwwroot/contract.js

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+ <PropertyGroup><TargetFramework>net8.0</TargetFramework><AddRazorSupportForMvc>true</AddRazorSupportForMvc><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><PackageId>SurveyBuilder.Mvc</PackageId><Version>0.1.0-preview.1</Version><Authors>SurveyBuilder Contributors</Authors><Description>MVC management module for the central SurveyBuilder API.</Description><PackageLicenseExpression>MIT</PackageLicenseExpression><PackageReadmeFile>README.md</PackageReadmeFile></PropertyGroup>
+ <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><ProjectReference Include="../SurveyBuilder.Client/SurveyBuilder.Client.csproj" />
+ <_SurveyStaticFile Include="../../survey-extensions/src/*.js" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+ <_SurveyStaticFile Include="../../survey-extensions/node_modules/@formio/js/dist/formio.full.min.js" Link="wwwroot/formio.full.min.js" CopyToOutputDirectory="PreserveNewest" />
+ <_SurveyStaticFile Include="../../survey-extensions/node_modules/@formio/js/dist/formio.full.min.css" Link="wwwroot/formio.full.min.css" CopyToOutputDirectory="PreserveNewest" />
+ <_SurveyStaticFile Include="../../survey-extensions/node_modules/bootstrap/dist/css/bootstrap.min.css" Link="wwwroot/bootstrap.min.css" CopyToOutputDirectory="PreserveNewest" />
+ <_SurveyStaticFile Include="../../survey-extensions/node_modules/bootstrap-icons/font/bootstrap-icons.min.css" Link="wwwroot/bootstrap-icons.min.css" CopyToOutputDirectory="PreserveNewest" />
+ <_SurveyStaticFile Include="../../survey-extensions/node_modules/bootstrap-icons/font/fonts/*" Link="wwwroot/fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+ <None Include="../../survey-extensions/node_modules/bootstrap/LICENSE" Pack="true" PackagePath="THIRD-PARTY-LICENSES/Bootstrap-MIT.txt" />
+ <None Include="../../survey-extensions/node_modules/bootstrap-icons/LICENSE" Pack="true" PackagePath="THIRD-PARTY-LICENSES/Bootstrap-Icons-MIT.txt" />
+ <None Include="../../LICENSE.txt" Pack="true" PackagePath="THIRD-PARTY-LICENSES/Formio-MIT.txt" /><None Include="README.md" Pack="true" PackagePath="/" />
+ <Content Remove="@(_SurveyStaticFile->'%(Link)')" />
+ <Content Include="@(_SurveyStaticFile)" />
+ </ItemGroup>
+ <Target Name="RequireFormioAssets" BeforeTargets="PrepareForBuild"><Error Condition="!Exists('../../survey-extensions/node_modules/@formio/js/dist/formio.full.min.js')" Text="Run npm ci --ignore-scripts in survey-extensions before building the UI packages." /><Copy SourceFiles="@(_SurveyStaticFile)" DestinationFiles="@(_SurveyStaticFile->'$(MSBuildProjectDirectory)/%(Link)')" SkipUnchangedFiles="true" /></Target>
+</Project>
