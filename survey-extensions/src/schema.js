@@ -59,7 +59,7 @@ export function createSurveyBuilderOptions() {
       'Drag and Drop a form component': 'Bir soru sürükleyip bırakın',
       required: '{{field}} zorunludur.',
       'Text Field':'Kısa metin','Text Area':'Uzun metin',Radio:'Tek seçim','Select Boxes':'Çoklu seçim',
-      Label:'Etiket',Value:'Değer',Preview:'Önizleme',Help:'Yardım',Close:'Kapat',Edit:'Düzenle',
+      Container:'Soru grubu',component:'sorusu',showPreview:'Önizlemeyi göster',Label:'Etiket',Value:'Değer',Preview:'Önizleme',Help:'Yardım',Close:'Kapat',Edit:'Düzenle',
       'Add Another':'Yeni seçenek','Add Another Row':'Yeni seçenek','Remove Row':'Seçeneği sil',
       'Edit {{component}} Component':'{{component}} sorusunu düzenle',
       'Are you sure you want to remove this component?':'Bu soruyu silmek istiyor musunuz?',
@@ -123,7 +123,7 @@ export function getSurveyTemplates(){
 /** Narrow Turkish property editor: only properties accepted by the central contract are exposed. */
 function surveyEditFields(type){
  const text=(key,label)=>({type:'textfield',key,label,input:true});
- const fields=[{...text('label','Soru metni'),validate:{required:true,maxLength:200}},
+ const fields=[{...text('label','Soru metni'),autofocus:true,validate:{required:true,maxLength:200}},
   {...text('key','Cevap anahtarı'),description:'Harf ile başlayan sabit anahtar. Kaynak anahtarı değişirse bağlı koşulları da güncelleyin.',validate:{required:true,pattern:'^[A-Za-z][A-Za-z0-9_]*$'}}];
  if(type==='container')return fields;
  fields.push({type:'checkbox',key:'validate.required',label:'Cevap zorunlu',input:true});

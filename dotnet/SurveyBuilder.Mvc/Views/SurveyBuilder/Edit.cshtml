@@ -5,7 +5,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket düzenleme</title>
 <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap.min.css")">
 <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap-icons.min.css")">
-<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"></head>
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"><style>button,input,select{min-height:44px}input,select{max-width:100%}.survey-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0}button:focus-visible,a:focus-visible{outline:3px solid #005fcc;outline-offset:3px}#title{display:block;width:100%;margin-bottom:1rem}#message{overflow-wrap:anywhere}</style></head>
 <body><main class="container py-4" id="survey-editor" data-base="@Url.Content("~/survey-builder/")" data-state="@(version?.Status.ToString() ?? "Draft")">
 <h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
 <label for="title">Anket başlığı</label><input id="title" maxlength="200" value="@version?.Title">
@@ -13,7 +13,11 @@
 <textarea id="initial" hidden>@(Model is null ? "null" : JsonSerializer.Serialize(Model, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</textarea>
 @if (Model is not null) { <ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{item.Id}")">Sürüm @item.Number sonuçları</a></li> }</ul> }
 <label for="template">Hazır şablon</label><select id="template"><option value="">Şablon seçin</option></select><button type="button" id="apply-template">Şablonu uygula (taslağı değiştirir)</button>
-<div id="builder" aria-label="Anket tasarımcısı"></div>
+<div class="survey-tools" aria-label="Klavye ile soru yönetimi">
+<label for="question-type">Yeni soru türü</label><select id="question-type"><option value="textfield">Kısa metin</option><option value="textarea">Uzun metin</option><option value="radio">Tek seçim</option><option value="selectboxes">Çoklu seçim</option></select><button id="add-question" type="button">Soru ekle</button>
+<label for="question-picker">Düzenlenecek soru</label><select id="question-picker"></select><button id="edit-question" type="button">Seçili soruyu düzenle</button>
+</div>
+<div id="builder" role="region" aria-label="Anket tasarımcısı"></div>
 <button id="save" type="button">Taslağı kaydet</button><button id="publish" type="button">Kaydet ve yayınla</button>
 <button id="revision" type="button">Yeni sürüm oluştur</button><button id="close" type="button">Anketi kapat</button>
 <button id="preview" type="button">Önizle</button><p id="message" role="status" aria-live="polite"></p><div id="preview-host"></div>

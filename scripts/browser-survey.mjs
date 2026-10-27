@@ -20,6 +20,15 @@ try{
   page=await context.newPage();page.setDefaultTimeout(20000);
   await page.goto('http://127.0.0.1:5091/sample/sign-in');
   await page.goto('http://127.0.0.1:5091/survey-builder/edit');
+  // Keyboard-accessible alternative to dragging components.
+  await page.locator('#add-question').focus();await page.keyboard.press('Enter');
+  await page.getByText('Soru eklendi. Seçili soruyu düzenle düğmesiyle ayarlarını değiştirebilirsiniz.',{exact:true}).waitFor();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Soru metni',{exact:true}).fill('Klavye ile eklenen soru');
+  await page.getByRole('button',{name:'Kaydet',exact:true}).click();
+  await page.getByLabel('Soru metni',{exact:true}).waitFor({state:'hidden'});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Editor must fit a mobile viewport');
   await page.locator('#template').selectOption('feedback');
   await page.locator('#apply-template').click();
   await page.getByText('Şablon yüklendi; kaydederek yeni anket oluşturabilirsiniz.',{exact:true}).waitFor();
@@ -31,6 +40,7 @@ try{
   const published=await (await page.request.get(`http://127.0.0.1:5091/sample/api/surveys/${surveyId}`)).json();
   await page.reload();assert.equal(await page.locator('#save').isDisabled(),true);
   await page.goto(`http://127.0.0.1:5091/respond/${surveyId}`);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Form must fit a mobile viewport');
   await page.getByRole('radio',{name:'Hayır',exact:true}).check();
   await page.getByRole('button',{name:'Gönder',exact:true}).click();
   await page.getByText('Zorunlu alanları ve cevaplarınızı kontrol edin.',{exact:true}).waitFor();

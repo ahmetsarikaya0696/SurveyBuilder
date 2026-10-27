@@ -38,6 +38,13 @@ export function createSurveyInterop(formio) {
   return {
     mountBuilder: (element, schema = { display: 'form', components: [] }) => mount(element, schema, 'builder'),
     mountRenderer: (element, schema) => mount(element, schema, 'renderer'),
+    async editQuestion(element, key) {
+      const instance = await resolve(element, 'builder');
+      const component = instance.webform.getComponent(key);
+      if (!component) throw new Error('Soru bulunamadı.');
+      instance.editComponent(component.component, component.parent);
+      await instance.editForm.ready;
+    },
     async getSchema(element) {
       return structuredClone((await resolve(element, 'builder')).schema);
     },
@@ -45,7 +52,10 @@ export function createSurveyInterop(formio) {
       await (await resolve(element, 'renderer')).setSubmission({ data: structuredClone(data) });
     },
     async getAnswers(element) {
-      return structuredClone((await resolve(element, 'renderer')).submission.data);
+      const instance = await resolve(element, 'renderer');
+      // Render field-level messages and their native ARIA relationships; the API still validates every answer.
+      instance.checkValidity?.(instance.submission.data, true);
+      return structuredClone(instance.submission.data);
     },
     async dispose(element) {
       const record = instances.get(element);
