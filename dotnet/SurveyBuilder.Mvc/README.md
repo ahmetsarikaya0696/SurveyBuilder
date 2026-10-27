@@ -14,3 +14,8 @@ a CDN, or manual asset copying. Package maintainers run `npm ci --ignore-scripts
 `survey-extensions` before building or packing. Original MIT notice is included in the nupkg.
 
 Current UI is a functional preview, not a completed accessibility/localization audit.
+
+The read-only central console is at `/survey-platform`. Its separate
+`SurveyBuilderPlatform` policy requires `SurveyPlatformAdministrator`; its server token
+must have `survey.platform`. It provides paged application/survey selection, versions and
+response reports. Never give this token to a normal application administrator.

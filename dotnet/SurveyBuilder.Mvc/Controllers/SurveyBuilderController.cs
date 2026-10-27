@@ -8,6 +8,7 @@ namespace SurveyBuilder.Mvc.Controllers;
 /// <summary>Cookie-authenticated BFF. The host's token provider handles central API delegation.</summary>
 [Authorize(Policy = "SurveyBuilderAdmin")]
 [AutoValidateAntiforgeryToken]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-builder")]
 public sealed class SurveyBuilderController(SurveyClient client) : Controller
 {
@@ -21,6 +22,18 @@ public sealed class SurveyBuilderController(SurveyClient client) : Controller
         SurveyDetails? survey = id.HasValue ? await client.GetAsync(id.Value, cancellationToken) : null;
         return View("~/Views/SurveyBuilder/Edit.cshtml", survey);
     }
+
+    [HttpGet("report/{id:guid}/{versionId:guid}")]
+    public async Task<IActionResult> Report(Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default)
+    {
+        var stats = await client.GetStatisticsAsync(id, versionId, cancellationToken);
+        var page = await client.GetResponsesAsync(id, versionId, skip, cancellationToken);
+        return View("~/Views/SurveyBuilder/Report.cshtml", new SurveyReport(id, versionId, skip, stats, page));
+    }
+
+    [HttpGet("report/{id:guid}/{versionId:guid}/csv")]
+    public async Task<IActionResult> Csv(Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default) =>
+        File(await client.GetResponsesCsvAsync(id, versionId, skip, cancellationToken), "text/csv; charset=utf-8", "survey-responses.csv");
 
     [HttpPost("save")]
     [RequestSizeLimit(307200)]
@@ -52,3 +65,5 @@ public sealed class SurveyBuilderController(SurveyClient client) : Controller
 }
 public sealed record SaveDraft(Guid? Id, Guid VersionId, Guid Revision, string Title, JsonElement Schema);
 public sealed record VersionCommand(Guid Id, Guid VersionId, Guid Revision);
+
+public sealed record SurveyReport(Guid Id, Guid VersionId, int Skip, SurveyStatistics Statistics, ResponsePage Page);

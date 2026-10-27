@@ -28,6 +28,18 @@ public static class SurveyEndpoints
             Results.Ok(await new ApplicationRegistry(factory).RegisterAsync(request.Code, request.Name, ct)))
             .RequireAuthorization("SurveyPlatformAdmin");
 
+        var platform = endpoints.MapGroup("/api/platform/applications").RequireAuthorization("SurveyPlatformAdmin");
+        platform.MapGet("/", async (int? skip, int? take, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new ApplicationRegistry(factory).ListAsync(skip ?? 0, take ?? 25, ct)));
+        platform.MapGet("/{applicationId:guid}/surveys", async (Guid applicationId, int? skip, int? take, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new SurveyService(factory, new(applicationId)).ListAsync(skip ?? 0, take ?? 25, ct)));
+        platform.MapGet("/{applicationId:guid}/surveys/{id:guid}", async (Guid applicationId, Guid id, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new SurveyService(factory, new(applicationId)).GetAsync(id, ct)));
+        platform.MapGet("/{applicationId:guid}/surveys/{id:guid}/versions/{versionId:guid}/statistics", async (Guid applicationId, Guid id, Guid versionId, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new SurveyReporting(factory, new(applicationId)).GetStatisticsAsync(id, versionId, ct)));
+        platform.MapGet("/{applicationId:guid}/surveys/{id:guid}/versions/{versionId:guid}/responses", async (Guid applicationId, Guid id, Guid versionId, int? skip, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await new SurveyReporting(factory, new(applicationId)).GetResponsesAsync(id, versionId, skip ?? 0, 10, ct)));
+
         var management = endpoints.MapGroup("/api/management/surveys").RequireAuthorization("SurveyManager");
         management.MapGet("/", async (int? skip, int? take, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).ListAsync(skip ?? 0, take ?? 25, ct)));
@@ -44,12 +56,22 @@ public static class SurveyEndpoints
         management.MapPost("/{id:guid}/versions/{versionId:guid}/close", async (Guid id, Guid versionId, RevisionRequest request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).CloseAsync(id, request.Revision, versionId, ct)));
 
+        management.MapGet("/{id:guid}/versions/{versionId:guid}/statistics", async (Guid id, Guid versionId, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Reports(context, factory).GetStatisticsAsync(id, versionId, ct)));
+        management.MapGet("/{id:guid}/versions/{versionId:guid}/responses", async (Guid id, Guid versionId, int? skip, int? take, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Reports(context, factory).GetResponsesAsync(id, versionId, skip ?? 0, take ?? 10, ct)));
+        management.MapGet("/{id:guid}/versions/{versionId:guid}/responses.csv", async (Guid id, Guid versionId, int? skip, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.File(System.Text.Encoding.UTF8.GetBytes(SurveyReporting.ToCsv(await Reports(context, factory).GetResponsesAsync(id, versionId, skip ?? 0, 10, ct))), "text/csv; charset=utf-8", $"survey-{id}-{versionId}.csv"));
+
         var respondent = endpoints.MapGroup("/api/surveys").RequireAuthorization("SurveyRespondent");
         respondent.MapGet("/{id:guid}", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).GetPublishedAsync(id, ct)));
         respondent.MapPost("/{id:guid}/versions/{versionId:guid}/responses", async (Guid id, Guid versionId, SubmitResponse request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).SubmitAsync(id, versionId, context.User.FindFirstValue("sub")!, request.Answers, ct)));
     }
+
+    private static SurveyReporting Reports(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
+        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));
 
     private static SurveyService Service(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
         new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));

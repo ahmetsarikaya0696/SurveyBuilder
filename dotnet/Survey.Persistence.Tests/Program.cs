@@ -148,6 +148,53 @@ await Run("disabled applications cannot create, list, read or submit", async () 
     await Throws<KeyNotFoundException>(() => fixture.Service.GetAsync(survey.Id));
     await Throws<KeyNotFoundException>(() => fixture.Service.SubmitAsync(survey.Id, survey.Versions[0].Id, "123", Answers()));
 });
+await Run("report counts, paging, CSV escaping and application isolation", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var survey = await fixture.Service.CreateAsync("Report", Schema());
+    var version = survey.Versions[0].Id;
+    await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
+    await fixture.Service.SubmitAsync(survey.Id, version, "=FORMULA", Answers());
+    var reporting = new SurveyReporting(fixture.Factory, fixture.Scope);
+    var statistics = await reporting.GetStatisticsAsync(survey.Id, version);
+    Equal(1L, statistics.Responses);
+    Equal(1L, statistics.Questions.Single(q => q.Key == "service.selection").Choices["yes"]);
+    var page = await reporting.GetResponsesAsync(survey.Id, version);
+    Equal(1L, page.Total);
+    if (!SurveyReporting.ToCsv(page).Contains("'=FORMULA")) throw new Exception("CSV formula was not neutralized.");
+    Equal(0, (await reporting.GetResponsesAsync(survey.Id, version, 1)).Items.Count);
+    var other = new SurveyReporting(fixture.Factory, new(Guid.NewGuid()));
+    await Throws<KeyNotFoundException>(() => other.GetStatisticsAsync(survey.Id, version));
+    await Throws<KeyNotFoundException>(() => other.GetResponsesAsync(survey.Id, version));
+});
+if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SURVEY_TEST_SQLSERVER")))
+{
+    await Run("parallel SQL submissions commit one receipt and retry converges", async () =>
+    {
+        await using var fixture = await Fixture.Create();
+        var survey = await fixture.Service.CreateAsync("Race", Schema());
+        var version = survey.Versions[0].Id;
+        await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
+        var arrivals = 0;
+        var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task WaitForBoth()
+        {
+            if (Interlocked.Increment(ref arrivals) == 2) barrier.TrySetResult();
+            await barrier.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        async Task<bool> Submit()
+        {
+            var service = new SurveyService(fixture.WithInterceptor(new BeforeSave(WaitForBoth)), fixture.Scope);
+            try { await service.SubmitAsync(survey.Id, version, "same-user", Answers()); return true; }
+            catch (DbUpdateException) { return false; }
+        }
+        var results = await Task.WhenAll(Submit(), Submit());
+        Equal(1, results.Count(result => result));
+        var receipt = await fixture.Service.SubmitAsync(survey.Id, version, "same-user", Answers());
+        await using var db = fixture.Factory.CreateDbContext();
+        Equal(receipt.Id, (await db.Responses.SingleAsync()).Id);
+    });
+}
 Console.WriteLine($"Passed {count} persistence tests.");
 
 async Task Run(string name, Func<Task> test) { await test(); count++; Console.WriteLine($"PASS {name}"); }
@@ -160,17 +207,25 @@ sealed class ContextFactory(DbContextOptions<SurveyDbContext> options) : IDbCont
 {
     public SurveyDbContext CreateDbContext() => new(options);
 }
-sealed class Fixture(string connectionString) : IAsyncDisposable
+sealed class Fixture(string connectionString, bool sqlServer) : IAsyncDisposable
 {
-    public ContextFactory Factory { get; } = new(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlite(connectionString).Options);
+    private static DbContextOptionsBuilder<SurveyDbContext> Options(string connection, bool sql) => sql
+        ? new DbContextOptionsBuilder<SurveyDbContext>().UseSqlServer(connection)
+        : new DbContextOptionsBuilder<SurveyDbContext>().UseSqlite(connection);
+    public ContextFactory Factory { get; } = new(Options(connectionString, sqlServer).Options);
     public ApplicationScope Scope { get; private set; } = null!;
     public SurveyService Service => new(Factory, Scope);
-    public ContextFactory WithInterceptor(IInterceptor interceptor) => new(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlite(connectionString).AddInterceptors(interceptor).Options);
+    public ContextFactory WithInterceptor(IInterceptor interceptor) => new(Options(connectionString, sqlServer).AddInterceptors(interceptor).Options);
     public static async Task<Fixture> Create()
     {
-        var fixture = new Fixture(new SqliteConnectionStringBuilder { DataSource = Path.Combine(Path.GetTempPath(), $"survey-{Guid.NewGuid():N}.db"), Pooling = false }.ToString());
+        var sql = Environment.GetEnvironmentVariable("SURVEY_TEST_SQLSERVER");
+        // Always override the catalog: cleanup can only delete this test's fresh database.
+        var connection = string.IsNullOrWhiteSpace(sql)
+            ? new SqliteConnectionStringBuilder { DataSource = Path.Combine(Path.GetTempPath(), $"survey-{Guid.NewGuid():N}.db"), Pooling = false }.ToString()
+            : new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(sql) { InitialCatalog = $"SurveyTest_{Guid.NewGuid():N}", Pooling = false }.ToString();
+        var fixture = new Fixture(connection, !string.IsNullOrWhiteSpace(sql));
         await using var db = fixture.Factory.CreateDbContext();
-        await db.Database.EnsureCreatedAsync();
+        if (!string.IsNullOrWhiteSpace(sql)) await db.Database.MigrateAsync(); else await db.Database.EnsureCreatedAsync();
         var application = await new ApplicationRegistry(fixture.Factory).RegisterAsync("X", "X Application");
         fixture.Scope = new(application.Id);
         return fixture;

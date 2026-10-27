@@ -27,6 +27,12 @@ app.MapGet("/test-login", async (HttpContext context) =>
     await context.SignInAsync(new ClaimsPrincipal(identity));
     return Results.Ok();
 });
+app.MapGet("/test-platform-login", async (HttpContext context) =>
+{
+    var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, "SurveyPlatformAdministrator")], CookieAuthenticationDefaults.AuthenticationScheme);
+    await context.SignInAsync(new ClaimsPrincipal(identity));
+    return Results.Ok();
+});
 await app.StartAsync();
 using var http = app.GetTestClient();
 var count = 0;
@@ -70,6 +76,33 @@ await Run("both UI modules serve packaged static assets", async () =>
     foreach (var path in new[] { "SurveyBuilder.Mvc/editor.js", "SurveyBuilder.Mvc/formio.full.min.js", "SurveyBuilder.Mvc/contract.js", "SurveyBuilder.Blazor/loader.js", "SurveyBuilder.Blazor/formio.full.min.css" })
         Equal(HttpStatusCode.OK, (await http.GetAsync("/_content/" + path)).StatusCode);
 });
+await Run("report renders untrusted answers as text and exports through server token", async () =>
+{
+    var path = $"/survey-builder/report/{Guid.NewGuid()}/{Guid.NewGuid()}";
+    var response = await http.GetAsync(path);
+    Equal(HttpStatusCode.OK, response.StatusCode);
+    var html = await response.Content.ReadAsStringAsync();
+    if (html.Contains("<script>attack</script>") || !html.Contains("&lt;script&gt;")) throw new Exception("Unsafe response rendering.");
+    Equal(HttpStatusCode.OK, (await http.GetAsync(path + "/csv")).StatusCode);
+});
+await Run("application managers cannot open platform console", async () =>
+{
+    Equal(HttpStatusCode.Redirect, (await http.GetAsync("/survey-platform")).StatusCode);
+});
+await Run("platform console renders application, survey, version and response selection", async () =>
+{
+    var platformLogin = await http.GetAsync("/test-platform-login");
+    http.DefaultRequestHeaders.Remove("Cookie");
+    http.DefaultRequestHeaders.Add("Cookie", string.Join("; ", platformLogin.Headers.GetValues("Set-Cookie").Select(x => x.Split(';')[0])));
+    var route = "/survey-platform";
+    for (var i = 0; i < 4; i++)
+    {
+        var response = await http.GetAsync(route);
+        Equal(HttpStatusCode.OK, response.StatusCode);
+        if ((await response.Content.ReadAsStringAsync()).Contains(TestTokenProvider.Token)) throw new Exception("Token leaked.");
+        route += "/" + Guid.NewGuid();
+    }
+});
 Console.WriteLine($"Passed {count} MVC/static-asset tests.");
 await app.StopAsync();
 async Task Run(string name, Func<Task> action) { await action(); count++; Console.WriteLine($"PASS {name}"); }
@@ -86,6 +119,16 @@ sealed class CentralStub : HttpMessageHandler
     {
         if (request.Headers.Authorization?.Parameter != TestTokenProvider.Token) throw new Exception("Missing server token.");
         if (request.Method == HttpMethod.Post) Writes++;
+        if (request.RequestUri!.AbsolutePath == "/api/platform/applications/")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { new SurveyApplication(Guid.NewGuid(), "X", "X App", true) }) });
+        if (request.RequestUri.AbsolutePath.StartsWith("/api/platform/") && request.RequestUri.AbsolutePath.EndsWith("/surveys"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { new SurveyListItem(Guid.NewGuid(), "Survey") }) });
+        if (request.RequestUri!.AbsolutePath.EndsWith("statistics"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyStatistics(Guid.NewGuid(), 1, [])) });
+        if (request.RequestUri.AbsolutePath.EndsWith("responses"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new ResponsePage(1, [new SurveyResponse(Guid.NewGuid(), "<script>attack</script>", DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(new { comment = "<script>attack</script>" }))])) });
+        if (request.RequestUri.AbsolutePath.EndsWith("responses.csv"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("Id,SubjectId,SubmittedAt,AnswersJson") });
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(new SurveyDetails(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),

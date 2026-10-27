@@ -11,6 +11,8 @@
 <label for="title">Anket başlığı</label><input id="title" maxlength="200" value="@version?.Title">
 <input id="csrf" type="hidden" value="@tokens.RequestToken">
 <textarea id="initial" hidden>@(Model is null ? "null" : JsonSerializer.Serialize(Model, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</textarea>
+@if (Model is not null) { <ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{item.Id}")">Sürüm @item.Number sonuçları</a></li> }</ul> }
+<label for="template">Hazır şablon</label><select id="template"><option value="">Şablon seçin</option></select><button type="button" id="apply-template">Şablonu uygula (taslağı değiştirir)</button>
 <div id="builder" aria-label="Anket tasarımcısı"></div>
 <button id="save" type="button">Taslağı kaydet</button><button id="publish" type="button">Kaydet ve yayınla</button>
 <button id="revision" type="button">Yeni sürüm oluştur</button><button id="close" type="button">Anketi kapat</button>

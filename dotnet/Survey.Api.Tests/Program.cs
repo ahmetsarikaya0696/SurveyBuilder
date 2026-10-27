@@ -122,6 +122,33 @@ try
         token.Value = "X.respond";
         await Failure(HttpStatusCode.NotFound, () => client.GetPublishedAsync(survey.Id));
     });
+    await Run("reporting client enforces management scope and bounded paging", async () =>
+    {
+        token.Value = "X.manage";
+        var versionId = survey.Versions[0].Id;
+        Equal(1L, (await client.GetStatisticsAsync(survey.Id, versionId)).Responses);
+        Equal(1L, (await client.GetResponsesAsync(survey.Id, versionId)).Total);
+        Equal(0, (await client.GetResponsesAsync(survey.Id, versionId, 10)).Items.Count);
+        if (!System.Text.Encoding.UTF8.GetString(await client.GetResponsesCsvAsync(survey.Id, versionId)).StartsWith("Id,SubjectId")) throw new Exception("Missing CSV header.");
+        await Failure(HttpStatusCode.BadRequest, () => client.GetResponsesAsync(survey.Id, versionId, -1));
+        token.Value = "Y.manage";
+        await Failure(HttpStatusCode.NotFound, () => client.GetStatisticsAsync(survey.Id, versionId));
+        await Failure(HttpStatusCode.NotFound, () => client.GetResponsesCsvAsync(survey.Id, versionId));
+        token.Value = "X.respond";
+        await Failure(HttpStatusCode.Forbidden, () => client.GetResponsesAsync(survey.Id, versionId));
+    });
+    await Run("only platform administrators can select another application for reporting", async () =>
+    {
+        var url = $"/api/platform/applications/{x.Id}/surveys/{survey.Id}/versions/{survey.Versions[0].Id}/statistics";
+        using var denied = Request(HttpMethod.Get, url, "Y.manage");
+        Equal(HttpStatusCode.Forbidden, (await http.SendAsync(denied)).StatusCode);
+        using var allowed = Request(HttpMethod.Get, url, "platform");
+        Equal(HttpStatusCode.OK, (await http.SendAsync(allowed)).StatusCode);
+        using var wrong = Request(HttpMethod.Get, url.Replace(x.Id.ToString(), y.Id.ToString()), "platform");
+        Equal(HttpStatusCode.NotFound, (await http.SendAsync(wrong)).StatusCode);
+        using var list = Request(HttpMethod.Get, "/api/platform/applications/", "platform");
+        Equal(HttpStatusCode.OK, (await http.SendAsync(list)).StatusCode);
+    });
     Console.WriteLine($"Passed {count} HTTP/client integration tests.");
 }
 finally

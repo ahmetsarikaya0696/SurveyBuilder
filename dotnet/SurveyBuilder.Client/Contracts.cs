@@ -29,3 +29,15 @@ public interface ISurveyAccessTokenProvider
 }
 /// <summary>Server HTTP failure with a stable status code. Does not include tokens or response bodies.</summary>
 public sealed class SurveyApiException(HttpStatusCode statusCode) : HttpRequestException($"Survey API returned HTTP {(int)statusCode}.", null, statusCode);
+
+/// <summary>One authorized response.</summary>
+public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers);
+/// <summary>Bounded response page.</summary>
+public sealed record ResponsePage(long Total, IReadOnlyList<SurveyResponse> Items);
+/// <summary>Observed counts, without an inferred completion percentage.</summary>
+public sealed record QuestionStatistics(string Key, string Label, long Answered, IReadOnlyDictionary<string,long> Choices);
+/// <summary>Counts for one version.</summary>
+public sealed record SurveyStatistics(Guid VersionId, long Responses, IReadOnlyList<QuestionStatistics> Questions);
+
+/// <summary>Application visible to a platform administrator.</summary>
+public sealed record SurveyApplication(Guid Id, string Code, string Name, bool IsEnabled);

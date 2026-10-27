@@ -37,6 +37,15 @@ public sealed partial class ApplicationRegistry(IDbContextFactory<SurveyDbContex
         return new(row.Id, row.Code, row.Name, row.IsEnabled);
     }
 
+    /// <summary>Lists a bounded page for central administrators.</summary>
+    public async Task<IReadOnlyList<SurveyApplication>> ListAsync(int skip = 0, int take = 25, CancellationToken cancellationToken = default)
+    {
+        if (skip < 0 || take is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(take));
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        return await db.Applications.AsNoTracking().OrderBy(a => a.Code).Skip(skip).Take(take)
+            .Select(a => new SurveyApplication(a.Id, a.Code, a.Name, a.IsEnabled)).ToListAsync(cancellationToken);
+    }
+
     [GeneratedRegex("^[A-Z][A-Z0-9_-]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex ApplicationCode();
 }

@@ -35,6 +35,40 @@ public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvid
     public Task<SurveyReceipt> SubmitAsync(Guid id, Guid versionId, JsonElement answers, CancellationToken cancellationToken = default) =>
         Send<SurveyReceipt>(HttpMethod.Post, $"api/surveys/{id}/versions/{versionId}/responses", new { answers }, cancellationToken);
 
+    /// <summary>Gets application-scoped observed counts for one version.</summary>
+    public Task<SurveyStatistics> GetStatisticsAsync(Guid id, Guid versionId, CancellationToken cancellationToken = default) =>
+        Send<SurveyStatistics>(HttpMethod.Get, $"api/management/surveys/{id}/versions/{versionId}/statistics", null, cancellationToken);
+    /// <summary>Gets at most ten responses per page.</summary>
+    public Task<ResponsePage> GetResponsesAsync(Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default) =>
+        Send<ResponsePage>(HttpMethod.Get, $"api/management/surveys/{id}/versions/{versionId}/responses?skip={skip}&take=10", null, cancellationToken);
+    /// <summary>Downloads one CSV page with spreadsheet formula protection.</summary>
+    public async Task<byte[]> GetResponsesCsvAsync(Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default)
+    {
+        var token = await tokenProvider.GetAccessTokenAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("A survey access token is required.");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/management/surveys/{id}/versions/{versionId}/responses.csv?skip={skip}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode) throw new SurveyApiException(response.StatusCode);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
+    /// <summary>Lists applications; requires survey.platform permission.</summary>
+    public Task<IReadOnlyList<SurveyApplication>> ListApplicationsAsync(int skip = 0, CancellationToken cancellationToken = default) =>
+        Send<IReadOnlyList<SurveyApplication>>(HttpMethod.Get, $"api/platform/applications/?skip={skip}&take=25", null, cancellationToken);
+    /// <summary>Lists a selected application's surveys for a platform administrator.</summary>
+    public Task<IReadOnlyList<SurveyListItem>> ListApplicationSurveysAsync(Guid applicationId, int skip = 0, CancellationToken cancellationToken = default) =>
+        Send<IReadOnlyList<SurveyListItem>>(HttpMethod.Get, $"api/platform/applications/{applicationId}/surveys?skip={skip}&take=25", null, cancellationToken);
+    /// <summary>Loads version identities for platform reporting.</summary>
+    public Task<SurveyDetails> GetApplicationSurveyAsync(Guid applicationId, Guid id, CancellationToken cancellationToken = default) =>
+        Send<SurveyDetails>(HttpMethod.Get, $"api/platform/applications/{applicationId}/surveys/{id}", null, cancellationToken);
+    /// <summary>Gets statistics for a platform-selected application.</summary>
+    public Task<SurveyStatistics> GetApplicationStatisticsAsync(Guid applicationId, Guid id, Guid versionId, CancellationToken cancellationToken = default) =>
+        Send<SurveyStatistics>(HttpMethod.Get, $"api/platform/applications/{applicationId}/surveys/{id}/versions/{versionId}/statistics", null, cancellationToken);
+    /// <summary>Gets a response page for a platform-selected application.</summary>
+    public Task<ResponsePage> GetApplicationResponsesAsync(Guid applicationId, Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default) =>
+        Send<ResponsePage>(HttpMethod.Get, $"api/platform/applications/{applicationId}/surveys/{id}/versions/{versionId}/responses?skip={skip}", null, cancellationToken);
+
     private async Task<T> Send<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var token = await tokenProvider.GetAccessTokenAsync(cancellationToken);

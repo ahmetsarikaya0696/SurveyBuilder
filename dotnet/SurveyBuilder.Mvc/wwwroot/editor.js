@@ -1,9 +1,12 @@
 import {createSurveyInterop} from './interop.js';
+import {getSurveyTemplates} from './schema.js';
 import {toSurveyContract} from './contract.js';
 const root=document.getElementById('survey-editor'), api=createSurveyInterop(window.Formio);
 const builder=document.getElementById('builder'), preview=document.getElementById('preview-host');
 const message=document.getElementById('message'), title=document.getElementById('title');
 const buttons=Object.fromEntries(['save','publish','revision','close','preview'].map(id=>[id,document.getElementById(id)]));
+const templates=getSurveyTemplates(), template=document.getElementById('template'), applyTemplate=document.getElementById('apply-template');
+for(const item of templates){const option=document.createElement('option');option.value=item.id;option.textContent=item.title;template.append(option);}
 let state=JSON.parse(document.getElementById('initial').value), busy=false;
 const latest=()=>state?.versions.at(-1);
 function refresh(){
@@ -12,6 +15,7 @@ function refresh(){
   buttons.revision.disabled=busy||!state||draft;
   buttons.close.disabled=busy||!state||latest().status!==1;
   buttons.preview.disabled=busy;
+  template.disabled=applyTemplate.disabled=busy||!!state;
   title.disabled=!draft||busy;
   builder.inert=!draft||busy;
 }
@@ -40,3 +44,11 @@ try{
   await api.mountBuilder(builder,latest()?.schema??{display:'form',components:[]});
   for(const [action,button] of Object.entries(buttons))button.addEventListener('click',()=>perform(action));
 }catch(error){message.textContent=error.message;}finally{busy=false;refresh();}
+
+applyTemplate.addEventListener('click',async()=>{
+  if(busy||state)return;
+  const selected=templates.find(item=>item.id===template.value);if(!selected)return;
+  busy=true;refresh();
+  try{await api.dispose(builder);await api.mountBuilder(builder,structuredClone(selected.schema));title.value=selected.title;message.textContent='Şablon yüklendi; kaydederek yeni anket oluşturabilirsiniz.';}
+  catch(error){message.textContent=error.message;}finally{busy=false;refresh();}
+});

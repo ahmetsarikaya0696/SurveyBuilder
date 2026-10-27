@@ -1,0 +1,4 @@
+@model SurveyBuilder.Mvc.Controllers.PlatformApplications
+@{ Layout = null; }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merkezi anket yönetimi</title></head><body><main><h1>Uygulama seçin</h1><ul>@foreach (var item in Model.Items) { <li>@if (item.IsEnabled) { <a href="@Url.Content("~/survey-platform/" + item.Id)">@item.Code — @item.Name</a> } else { <span>@item.Code (devre dışı)</span> }</li> }</ul>
+<nav aria-label="Uygulama sayfaları">@if (Model.Skip > 0) { <a href="?skip=@Math.Max(0,Model.Skip-25)">Önceki</a> } @if (Model.Items.Count == 25) { <a href="?skip=@(Model.Skip+25)">Sonraki</a> }</nav></main></body></html>

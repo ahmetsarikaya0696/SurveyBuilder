@@ -1,0 +1,3 @@
+@model SurveyBuilder.Client.SurveyDetails
+@{ Layout = null; }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merkezi anket yönetimi</title></head><body><main><h1>Sürüm seçin</h1><a href="@Url.Content("~/survey-platform/" + Model.ApplicationId)">Anketlere dön</a><ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/survey-platform/{Model.ApplicationId}/{Model.Id}/{item.Id}")">@item.Title — Sürüm @item.Number</a></li> }</ul></main></body></html>
