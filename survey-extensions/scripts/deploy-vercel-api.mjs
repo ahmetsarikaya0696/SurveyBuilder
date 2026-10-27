@@ -62,10 +62,10 @@ const deploymentBody = {
   files,
   projectSettings: {
     framework: null,
-    buildCommand: null,
+    buildCommand: '',
     devCommand: null,
-    installCommand: null,
-    outputDirectory: null,
+    installCommand: '',
+    outputDirectory: '.',
   },
   gitMetadata: {
     remoteUrl: 'https://github.com/ahmetsarikaya0696/SurveyBuilder',
