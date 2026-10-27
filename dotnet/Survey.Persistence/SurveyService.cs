@@ -6,7 +6,7 @@ using Survey.Core;
 namespace Survey.Persistence;
 
 /// <summary>Survey snapshot with an opaque concurrency token to round-trip on mutations.</summary>
-public sealed record StoredSurvey(Guid Id, Guid Revision, IReadOnlyList<SurveyVersionSnapshot> Versions);
+public sealed record StoredSurvey(Guid Id, Guid ApplicationId, Guid Revision, IReadOnlyList<SurveyVersionSnapshot> Versions);
 
 /// <summary>Stable receipt returned on initial submission and identical retries.</summary>
 public sealed record ResponseReceipt(Guid Id, Guid VersionId, DateTimeOffset SubmittedAt);
@@ -15,7 +15,7 @@ public sealed record ResponseReceipt(Guid Id, Guid VersionId, DateTimeOffset Sub
 /// Application commands using EF Core directly. Each command owns a fresh context and one atomic save.
 /// Authentication and survey access checks belong to the host; subjectId must come from its trusted identity.
 /// </summary>
-public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, TimeProvider? clock = null)
+public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, ApplicationScope scope, TimeProvider? clock = null)
 {
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 
@@ -24,9 +24,10 @@ public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, Ti
     {
         SurveyContract.ValidateSchema(schema);
         var aggregate = new SurveyDefinition(title, schema);
-        var row = new SurveyRow { Id = aggregate.Id, Revision = Guid.NewGuid() };
+        var row = new SurveyRow { Id = aggregate.Id, ApplicationId = scope.ApplicationId, Revision = Guid.NewGuid() };
         Apply(row, aggregate);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await RequireApplication(db, cancellationToken);
         db.Surveys.Add(row);
         await db.SaveChangesAsync(cancellationToken);
         return Snapshot(row);
@@ -81,11 +82,11 @@ public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, Ti
         if (existing is not null)
         {
             if (!JsonNode.DeepEquals(JsonNode.Parse(existing.AnswersJson), JsonNode.Parse(answers.GetRawText())))
-                throw new InvalidOperationException("This subject already submitted different answers.");
+                throw new SurveyConflictException("This subject already submitted different answers.");
             return Receipt(existing);
         }
         if (version.Status != SurveyVersionStatus.Published)
-            throw new InvalidOperationException("The survey version is not accepting responses.");
+            throw new SurveyConflictException("The survey version is not accepting responses.");
         var response = new ResponseRow
         {
             Id = Guid.NewGuid(), VersionId = versionId, SubjectId = subjectId,
@@ -112,9 +113,36 @@ public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, Ti
         return Snapshot(row);
     }
 
-    private static async Task<SurveyRow> Load(SurveyDbContext db, Guid id, CancellationToken cancellationToken) =>
-        await db.Surveys.Include(x => x.Versions).SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+    private async Task<SurveyRow> Load(SurveyDbContext db, Guid id, CancellationToken cancellationToken) =>
+        await db.Surveys.Include(x => x.Versions).SingleOrDefaultAsync(x => x.Id == id && x.ApplicationId == scope.ApplicationId &&
+            db.Applications.Any(a => a.Id == x.ApplicationId && a.IsEnabled), cancellationToken)
         ?? throw new KeyNotFoundException("Survey was not found.");
+
+    private async Task RequireApplication(SurveyDbContext db, CancellationToken cancellationToken)
+    {
+        if (!await db.Applications.AnyAsync(a => a.Id == scope.ApplicationId && a.IsEnabled, cancellationToken))
+            throw new KeyNotFoundException("Application was not found or is disabled.");
+    }
+
+    /// <summary>Lists only surveys belonging to the authenticated application with bounded pagination.</summary>
+    public async Task<IReadOnlyList<SurveySummary>> ListAsync(int skip = 0, int take = 25, CancellationToken cancellationToken = default)
+    {
+        if (skip < 0 || take is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(take), "Use skip >= 0 and take between 1 and 100.");
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await RequireApplication(db, cancellationToken);
+        return await db.Surveys.AsNoTracking().Where(s => s.ApplicationId == scope.ApplicationId)
+            .OrderBy(s => s.Id).Skip(skip).Take(take)
+            .Select(s => new SurveySummary(s.Id, s.Versions.OrderByDescending(v => v.Number).Select(v => v.Title).First()))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Returns the published version only, without exposing draft/history to respondents.</summary>
+    public async Task<SurveyVersionSnapshot> GetPublishedAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var survey = await GetAsync(id, cancellationToken);
+        return survey.Versions.SingleOrDefault(v => v.Status == SurveyVersionStatus.Published)
+            ?? throw new KeyNotFoundException("No published version was found.");
+    }
 
     private static void Apply(SurveyRow row, SurveyDefinition aggregate)
     {
@@ -133,10 +161,13 @@ public sealed class SurveyService(IDbContextFactory<SurveyDbContext> factory, Ti
         }
     }
 
-    private static StoredSurvey Snapshot(SurveyRow row) => new(row.Id, row.Revision,
+    private static StoredSurvey Snapshot(SurveyRow row) => new(row.Id, row.ApplicationId, row.Revision,
         row.Versions.OrderBy(v => v.Number).Select(v => new SurveyVersionSnapshot(
             v.Id, v.Number, v.Title, Parse(v.SchemaJson), v.Status, v.PublishedAt)).ToArray());
 
     private static JsonElement Parse(string json) { using var doc = JsonDocument.Parse(json); return doc.RootElement.Clone(); }
     private static ResponseReceipt Receipt(ResponseRow row) => new(row.Id, row.VersionId, row.SubmittedAt);
 }
+
+/// <summary>Application-scoped list entry, excluding schema and response data.</summary>
+public sealed record SurveySummary(Guid Id, string Title);

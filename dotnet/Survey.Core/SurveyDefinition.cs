@@ -46,7 +46,7 @@ public sealed class SurveyDefinition
             .Select(v => v with { Schema = CopySchema(v.Schema) }));
         if (versions.Count == 0 || versions.Count(v => v.Status == SurveyVersionStatus.Draft) > 1 ||
             versions.Count(v => v.Status == SurveyVersionStatus.Published) > 1)
-            throw new InvalidOperationException("Stored survey lifecycle is inconsistent.");
+            throw new SurveyConflictException("Stored survey lifecycle is inconsistent.");
     }
 
     /// <summary>Edits only a draft, retaining its identity and version number.</summary>
@@ -55,7 +55,7 @@ public sealed class SurveyDefinition
         var index = FindIndex(versionId);
         var version = versions[index];
         if (version.Status != SurveyVersionStatus.Draft)
-            throw new InvalidOperationException("Published or closed versions cannot be edited.");
+            throw new SurveyConflictException("Published or closed versions cannot be edited.");
         versions[index] = version with { Title = ValidateTitle(title), Schema = CopySchema(schema) };
     }
 
@@ -63,7 +63,7 @@ public sealed class SurveyDefinition
     public SurveyVersionSnapshot StartRevision()
     {
         if (versions.Any(v => v.Status == SurveyVersionStatus.Draft))
-            throw new InvalidOperationException("Finish the existing draft before starting a revision.");
+            throw new SurveyConflictException("Finish the existing draft before starting a revision.");
         var latest = versions[^1];
         var draft = CreateDraft(checked(latest.Number + 1), latest.Title, latest.Schema);
         versions.Add(draft);
@@ -80,7 +80,7 @@ public sealed class SurveyDefinition
         var index = FindIndex(versionId);
         var draft = versions[index];
         if (draft.Status != SurveyVersionStatus.Draft)
-            throw new InvalidOperationException("Only a draft can be published.");
+            throw new SurveyConflictException("Only a draft can be published.");
         validateSchema(draft.Schema);
         var publishedAt = (clock ?? TimeProvider.System).GetUtcNow();
         for (var i = 0; i < versions.Count; i++)
@@ -94,7 +94,7 @@ public sealed class SurveyDefinition
     {
         var index = FindIndex(versionId);
         if (versions[index].Status != SurveyVersionStatus.Published)
-            throw new InvalidOperationException("Only a published version can be closed.");
+            throw new SurveyConflictException("Only a published version can be closed.");
         versions[index] = versions[index] with { Status = SurveyVersionStatus.Closed };
     }
 

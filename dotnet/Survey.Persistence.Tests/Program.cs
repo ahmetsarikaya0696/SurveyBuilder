@@ -79,7 +79,7 @@ await Run("closure between read and save rolls back the racing response", async 
     var version = survey.Versions[0].Id;
     survey = await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
     var gate = new BeforeSave(async () => { await fixture.Service.CloseAsync(survey.Id, survey.Revision, version); });
-    var racingService = new SurveyService(fixture.WithInterceptor(gate));
+    var racingService = new SurveyService(fixture.WithInterceptor(gate), fixture.Scope);
     await Throws<DbUpdateConcurrencyException>(() => racingService.SubmitAsync(survey.Id, version, "user1", Answers()));
     await using var db = fixture.Factory.CreateDbContext();
     Equal(0, await db.Responses.CountAsync());
@@ -98,9 +98,55 @@ await Run("SQL Server migration matches model and generates idempotent deploymen
     using var db = new SurveyDbContext(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlServer("Server=localhost;Database=SurveyModelOnly;Integrated Security=true;TrustServerCertificate=true").Options);
     if (db.Database.HasPendingModelChanges()) throw new Exception("Migration snapshot is stale.");
     var script = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
-    if (!script.Contains("InitialSurveyStorage") || !script.Contains("Latin1_General_100_BIN2") || !script.Contains("IF NOT EXISTS"))
+    if (!script.Contains("InitialSurveyStorage") || !script.Contains("Latin1_General_100_BIN2") || !script.Contains("IF NOT EXISTS") || !script.Contains("LEGACY_UNASSIGNED"))
         throw new Exception("Migration script is incomplete.");
     return Task.CompletedTask;
+});
+await Run("X cannot read, mutate, list or submit Y surveys", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var y = await new ApplicationRegistry(fixture.Factory).RegisterAsync("Y", "Y Application");
+    var serviceY = new SurveyService(fixture.Factory, new(y.Id));
+    var survey = await serviceY.CreateAsync("Only Y", Schema());
+    var version = survey.Versions[0].Id;
+    await serviceY.PublishAsync(survey.Id, survey.Revision, version);
+    Equal(0, (await fixture.Service.ListAsync()).Count);
+    Equal(1, (await serviceY.ListAsync()).Count);
+    await Throws<KeyNotFoundException>(() => fixture.Service.GetAsync(survey.Id));
+    await Throws<KeyNotFoundException>(() => fixture.Service.GetPublishedAsync(survey.Id));
+    await Throws<KeyNotFoundException>(() => fixture.Service.EditDraftAsync(survey.Id, survey.Revision, version, "Hijacked", Schema()));
+    await Throws<KeyNotFoundException>(() => fixture.Service.PublishAsync(survey.Id, survey.Revision, version));
+    await Throws<KeyNotFoundException>(() => fixture.Service.StartRevisionAsync(survey.Id, survey.Revision));
+    await Throws<KeyNotFoundException>(() => fixture.Service.CloseAsync(survey.Id, survey.Revision, version));
+    await Throws<KeyNotFoundException>(() => fixture.Service.SubmitAsync(survey.Id, version, "123", Answers()));
+    await serviceY.SubmitAsync(survey.Id, version, "123", Answers());
+    var own = await fixture.Service.CreateAsync("Only X", Schema());
+    await fixture.Service.PublishAsync(own.Id, own.Revision, own.Versions[0].Id);
+    await fixture.Service.SubmitAsync(own.Id, own.Versions[0].Id, "123", Answers());
+    await using var db = fixture.Factory.CreateDbContext();
+    Equal(2, await db.Responses.CountAsync());
+});
+await Run("unknown application and duplicate normalized code are rejected", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var unknown = new SurveyService(fixture.Factory, new(Guid.NewGuid()));
+    await Throws<KeyNotFoundException>(() => unknown.CreateAsync("Unknown", Schema()));
+    await Throws<DbUpdateException>(() => new ApplicationRegistry(fixture.Factory).RegisterAsync(" x ", "Duplicate"));
+});
+await Run("disabled applications cannot create, list, read or submit", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var survey = await fixture.Service.CreateAsync("X Survey", Schema());
+    await using (var db = fixture.Factory.CreateDbContext())
+    {
+        var application = await db.Applications.SingleAsync();
+        application.IsEnabled = false;
+        await db.SaveChangesAsync();
+    }
+    await Throws<KeyNotFoundException>(() => fixture.Service.CreateAsync("Disabled", Schema()));
+    await Throws<KeyNotFoundException>(() => fixture.Service.ListAsync());
+    await Throws<KeyNotFoundException>(() => fixture.Service.GetAsync(survey.Id));
+    await Throws<KeyNotFoundException>(() => fixture.Service.SubmitAsync(survey.Id, survey.Versions[0].Id, "123", Answers()));
 });
 Console.WriteLine($"Passed {count} persistence tests.");
 
@@ -117,13 +163,16 @@ sealed class ContextFactory(DbContextOptions<SurveyDbContext> options) : IDbCont
 sealed class Fixture(string connectionString) : IAsyncDisposable
 {
     public ContextFactory Factory { get; } = new(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlite(connectionString).Options);
-    public SurveyService Service => new(Factory);
+    public ApplicationScope Scope { get; private set; } = null!;
+    public SurveyService Service => new(Factory, Scope);
     public ContextFactory WithInterceptor(IInterceptor interceptor) => new(new DbContextOptionsBuilder<SurveyDbContext>().UseSqlite(connectionString).AddInterceptors(interceptor).Options);
     public static async Task<Fixture> Create()
     {
         var fixture = new Fixture(new SqliteConnectionStringBuilder { DataSource = Path.Combine(Path.GetTempPath(), $"survey-{Guid.NewGuid():N}.db"), Pooling = false }.ToString());
         await using var db = fixture.Factory.CreateDbContext();
         await db.Database.EnsureCreatedAsync();
+        var application = await new ApplicationRegistry(fixture.Factory).RegisterAsync("X", "X Application");
+        fixture.Scope = new(application.Id);
         return fixture;
     }
     public async ValueTask DisposeAsync() { await using var db = Factory.CreateDbContext(); await db.Database.EnsureDeletedAsync(); }

@@ -6,6 +6,7 @@ namespace Survey.Persistence;
 /// <summary>Relational survey storage. Configure SQL Server in the host; use migrations in production.</summary>
 public sealed class SurveyDbContext(DbContextOptions<SurveyDbContext> options) : DbContext(options)
 {
+    internal DbSet<ApplicationRow> Applications => Set<ApplicationRow>();
     internal DbSet<SurveyRow> Surveys => Set<SurveyRow>();
     internal DbSet<VersionRow> Versions => Set<VersionRow>();
     internal DbSet<ResponseRow> Responses => Set<ResponseRow>();
@@ -13,11 +14,20 @@ public sealed class SurveyDbContext(DbContextOptions<SurveyDbContext> options) :
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var application = modelBuilder.Entity<ApplicationRow>();
+        application.ToTable("SurveyApplications");
+        application.HasKey(x => x.Id);
+        application.Property(x => x.Id).ValueGeneratedNever();
+        application.Property(x => x.Code).HasMaxLength(64).IsRequired();
+        application.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        application.HasIndex(x => x.Code).IsUnique();
+
         var survey = modelBuilder.Entity<SurveyRow>();
         survey.ToTable("Surveys");
         survey.HasKey(x => x.Id);
         survey.Property(x => x.Id).ValueGeneratedNever();
         survey.Property(x => x.Revision).IsConcurrencyToken();
+        survey.HasOne<ApplicationRow>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
         survey.HasMany(x => x.Versions).WithOne().HasForeignKey(x => x.SurveyId).OnDelete(DeleteBehavior.Restrict);
 
         var version = modelBuilder.Entity<VersionRow>();
@@ -43,6 +53,7 @@ public sealed class SurveyDbContext(DbContextOptions<SurveyDbContext> options) :
 
 internal sealed class SurveyRow
 {
+    public Guid ApplicationId { get; set; }
     public Guid Id { get; set; }
     public Guid Revision { get; set; }
     public List<VersionRow> Versions { get; set; } = [];
@@ -66,4 +77,12 @@ internal sealed class ResponseRow
     public string SubjectId { get; set; } = "";
     public string AnswersJson { get; set; } = "";
     public DateTimeOffset SubmittedAt { get; set; }
+}
+
+internal sealed class ApplicationRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsEnabled { get; set; }
 }
