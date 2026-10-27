@@ -8,7 +8,8 @@
     "./interop": "./src/interop.js"
   },
   "scripts": {
-    "test": "node --test test/unit/*.unit.js"
+    "test": "node --test test/unit/*.unit.js",
+    "build:demo": "node scripts/build-demo.mjs"
   },
   "engines": {
     "node": ">=22"
