@@ -139,7 +139,7 @@ await Run("disabled applications cannot create, list, read or submit", async () 
     var survey = await fixture.Service.CreateAsync("X Survey", Schema());
     await using (var db = fixture.Factory.CreateDbContext())
     {
-        var application = await db.Applications.SingleAsync();
+        var application = await db.Applications.SingleAsync(a => a.Id == fixture.Scope.ApplicationId);
         application.IsEnabled = false;
         await db.SaveChangesAsync();
     }

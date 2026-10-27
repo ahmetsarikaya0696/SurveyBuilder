@@ -1,10 +1,10 @@
 name: SurveyBuilder checks
 on:
   pull_request:
-    paths: ['dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+    paths: ['global.json', 'dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
   push:
     branches: [main]
-    paths: ['dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+    paths: ['global.json', 'dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
   workflow_dispatch:
 permissions:
   contents: read
