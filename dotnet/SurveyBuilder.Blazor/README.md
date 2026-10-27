@@ -13,7 +13,7 @@ consumer project. The component fetches only the published version and derives i
 from the host client's token. It supports loading, errors, retry, submission and disposal.
 
 Blazor Server: register a token provider for the current user and application.
-Blazor WebAssembly: only use a suitably scoped user token or a host/BFF transport.
+Blazor WebAssembly: use AddSurveyBffClient with the same-origin host/BFF transport described below.
 Never place application client secrets in WebAssembly or browser configuration.
 The package does not implement identity-provider login or token exchange.
 

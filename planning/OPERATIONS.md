@@ -74,6 +74,6 @@ Otomatik retention veya genel kullanıma açık silme endpoint'i bu sürümde bu
 
 ## Henüz dış ortam gerektiren kontroller
 
-Canlı SQL test sonucu, gerçek tarayıcı E2E, hedef kimlik sağlayıcısı ile token akışı,
-private feed yayını ve üretim kurulumu ayrı kanıt gerektirir. Yerel SQLite ve bUnit testleri
-bunların yerine geçmez.
+SQL Server ve gerçek Chromium CI akışları doğrulandı; çalışma kimlikleri uygulama planındadır.
+Hedef kimlik sağlayıcısı ile token akışı, private feed yayını ve üretim kurulumu hâlâ
+gerçek hedef/kimlik bilgileri ve ayrı kanıt gerektirir. Test ortamının başarısı bunların yerine geçmez.

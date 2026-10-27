@@ -13,7 +13,10 @@ Form.io 5.7.0 and adapter JS/CSS are included as static web assets. Consumers do
 a CDN, or manual asset copying. Package maintainers run `npm ci --ignore-scripts` in
 `survey-extensions` before building or packing. Original MIT notice is included in the nupkg.
 
-Current UI is a functional preview, not a completed accessibility/localization audit.
+The supported question editor is Turkish and limited to the central schema contract.
+Keyboard controls add/open questions without dragging. Renderer errors are associated
+with labeled inputs. Chromium exercises keyboard and mobile scenarios; this is not a
+claim of complete WCAG certification for every host theme or upstream component.
 
 The read-only central console is at `/survey-platform`. Its separate
 `SurveyBuilderPlatform` policy requires `SurveyPlatformAdministrator`; its server token

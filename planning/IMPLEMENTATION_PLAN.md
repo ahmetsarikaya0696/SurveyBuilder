@@ -63,16 +63,16 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 - [x] `SurveyForm` bileşeni: anket yükleme, cevap doğrulama ve gönderim.
 - [x] Loading/error/success ve çift tıklama kontrolü; OnCompleted callback.
 - [x] JS Interop mount/dispose, parametre değişimi ve bağlantı kopması.
-- [ ] Server ve WebAssembly için host üzerinden token güvenliği; gizli anahtar bundle'a girmez.
+- [x] Server ve WebAssembly için host üzerinden token güvenliği; gizli anahtar bundle'a girmez.
   - [x] Respondent transport arayüzü; cookie/antiforgery BFF ve HTTP güvenlik testi.
-  - [ ] Yeni WASM paket tüketicisinin CI derlemesi ve tarayıcı doğrulaması.
+  - [x] Yeni WASM paket tüketicisinin CI derlemesi, publish ve gerçek Chromium doğrulaması.
 - [x] Nupkg üzerinden gerçek Blazor tüketici derlemesi ve bileşen testleri.
 
 ## T07 — X / Y örnek uygulamaları ve uçtan uca doğrulama
 - [x] Tek merkezi servise bağlanan X ve Y örnekleri.
-- [ ] MVC'de oluştur → yayınla → Blazor'da cevapla → merkezde sonucu gör.
+- [x] MVC'de oluştur → yayınla → Blazor'da cevapla → merkezde sonucu gör.
 - [x] X/Y liste ve erişim izolasyonu; aynı kullanıcı kimliği ile bağımsız cevaplar.
-- [ ] Gerçek tarayıcı testi: yeniden yükleme, hata düzeltme, eski sürüm ve tekrar gönderim.
+- [x] Gerçek tarayıcı testi: yeniden yükleme, hata düzeltme, eski sürüm ve tekrar gönderim.
 - [x] Gerçek SQL Server: migration, rollback davranışı ve paralel gönderim testi.
   - Kanıt: GitHub Actions 40532582267 / sql-server başarılı.
 
@@ -82,7 +82,11 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 - [x] Koşullu sorular: sınırlı deklaratif kurallar; keyfi JavaScript çalıştırma.
   - [x] Döngü / bilinmeyen soru kontrolü; görünmeyen alanın cevap politikasını tanımla.
 - [x] Hazır şablonlar; mevcut şablondan yeni taslak oluşturma.
-- [ ] Tam Türkçe metinler, klavye erişimi, label/hata ilişkileri ve mobil görünüm.
+- [x] Desteklenen editör/cevaplama akışlarında Türkçe metinler, klavye erişimi, label/hata ilişkileri ve mobil görünüm.
+  - [x] Dar Türkçe soru ayarları; sürükleme gerektirmeyen soru ekleme/düzenleme.
+  - [x] Metin/radio/checkbox hata ilişkileri ve eski ARIA bağlantısının temizlenmesi.
+  - [x] Gerçek Chromium klavye ve 390 px mobil akışı: GitHub Actions 40583616373.
+  - Kapsam desteklenen soru türleridir; tüm upstream Form.io özellikleri veya her host teması için WCAG sertifikasyonu iddiası yoktur.
 
 ## T09 — Merkezi raporlama
 - [x] Uygulama ve sürüm bazında cevap sayısı / seçenek dağılımları.
@@ -95,12 +99,13 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 
 ## T10 — Dağıtım, işletim ve sürümleme
 - [x] Yapılandırma/kurulum kılavuzu, paket uyumluluk matrisi ve örnekler.
-- [ ] CI: .NET, JS, migration drift, pack ve temiz tüketici testleri.
+- [x] CI: .NET, JS, migration drift, pack ve temiz tüketici testleri.
   - [x] Tek doğrulama betiği, test/pack workflow ve izole SQL Server job tanımı.
-  - [ ] Uzak CI çalışmasının başarılı tamamlandığına dair kanıt.
-- [ ] Health/readiness, yapılandırılmış log ve correlation ID; cevap içeriğini loglama.
+  - [x] Kanıt: GitHub Actions 40583616373; SQL Server ve test/pack/Chromium job’ları başarılı.
+- [x] Health/readiness, yapılandırılmış log ve correlation ID; cevap içeriğini loglama.
   - [x] Live/ready endpoint’leri, migration kontrolü ve correlation yanıt başlığı.
-  - [ ] Gerçek SQL üzerinde hazır/hazır değil geçişinin testi.
+  - [x] Gerçek SQL üzerinde hazır/hazır değil geçişinin testi; veritabanı kaldırılınca 503, live 200.
+  - Kanıt: GitHub Actions 40583616373 / sql-server başarılı.
 - [x] Yedekleme/geri yükleme ve veri saklama/silme prosedürü.
 - [ ] Private feed'e preview paketlerini yayınlama ve merkezi servisi hedef ortama kurma.
   - [ ] Gerekli gerçek ortam girdileri: SQL Server hedefi, kimlik sağlayıcısı, private feed ve yayınlama yetkisi.
@@ -116,11 +121,13 @@ commitler kalıcı ilerleme noktasıdır; kota nedeniyle kesilen oturum kendi ke
 
 - MVC: 9 HTTP/antiforgery/statik dosya/rapor kaçış/platform konsolu testi.
 - Blazor: 3 bUnit davranış/yaşam döngüsü kontrolü.
-- JavaScript: 16 test (koşullu tekli/çoklu seçim ve şablon bağımsızlığı dahil).
-- Domain: 12; persistence: 12; API/istemci: 11 kontrol geçti.
+- JavaScript: 18 test (koşullu tekli/çoklu seçim ve şablon bağımsızlığı dahil).
+- Domain: 12; SQLite persistence: 12; API/istemci: 12 kontrol geçti.
 - SQL Server 2022 CI: migration, rollback, izolasyon ve paralel gönderim dahil 13 kontrol geçti.
-- Üç preview nupkg üretildi; MVC/Blazor paketleri temiz tüketici projede derlendi.
+- Üç `0.1.0-preview.3` nupkg üretildi; Client/MVC/Blazor/WASM paketleri temiz tüketici projelerde derlendi.
+- SQL üzerinde ayrıca 12 HTTP/yetki/readiness kontrolü geçti.
 - X/Y örneğinde gerçek JWT + HTTP + SQLite zinciri çalıştı; bu bir gerçek tarayıcı testi değildir.
-- Chromium başlatma socket kısıtı nedeniyle engellendi; tarayıcı testi açık bırakıldı.
+- Yerel Chromium socket kısıtı CI’daki gerçek Chromium çalışmasıyla aşıldı.
 - Gerçek kimlik sağlayıcısı ve private feed yayını henüz tamamlanmadı.
-- Gerçek Chromium E2E CI’a eklendi; başlangıç probe yönlendirmesi düzeltildi, sonuç bekleniyor.
+- Gerçek Chromium E2E: MVC → Blazor Server → paketlenmiş WebAssembly → BFF → rapor akışı geçti.
+- Kanıt: https://github.com/ahmetsarikaya0696/SurveyBuilder/actions/runs/40583616373

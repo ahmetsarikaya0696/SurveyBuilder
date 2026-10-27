@@ -1,203 +1,144 @@
 # SurveyBuilder — merkezi anket servisi ve .NET modülleri
 
-Form.io.js üzerine kurulan, ASP.NET MVC yönetim ekranında anket tasarlamak ve
-Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altyapısı.
+Tek merkezi API ve SQL Server üzerinde anket tasarlama, versiyonlama, cevap toplama ve
+raporlama. MVC yönetim ekranı, Blazor Server ve WebAssembly cevaplama bileşeni NuGet
+paketleriyle farklı uygulamalara eklenir. Tüketici projeler veritabanına bağlanmaz.
 
-**Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
-.NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
-Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC ve Blazor preview UI paketleri eklendi. Uygulama/sürüm raporları, sayfalı cevaplar ve CSV eklendi. Gerçek tarayıcı/SQL Server doğrulaması ve hedef ortama dağıtım henüz tamamlanmadı.
+**Sürüm: `0.1.0-preview.3`.** Yerel ve CI kontrolleri, gerçek SQL Server ve Chromium
+akışları çalıştırıldı. Gerçek kimlik sağlayıcısına/üretim ortamına kurulum ve private
+feed yayını yapılmış değildir. Paket kurmak merkezi servis kurulumunun yerine geçmez.
 
-## Hedef mimari ve geliştirme takibi
+## Mimari ve güvenlik sınırı
 
-Tek merkezi API ve SQL Server; uygulamalar yalnızca NuGet istemcileri/MVC/Blazor UI
-üzerinden bağlanır. Tüketici uygulamalara EF Core veya veritabanı erişimi verilmez.
-ApplicationId erişim sınırıdır; ApplicationCode yalnızca kullanıcıya görünen sabit koddur.
+- Merkezi API: `dotnet/Survey.Api`; EF Core SQL Server kalıcılığı: `Survey.Persistence`.
+- `application_id` ve `sub` doğrulanmış JWT claim'lerinden gelir. İstek gövdesindeki
+  uygulama veya kullanıcı kimliği yetki vermez. X uygulaması Y'nin anketlerini göremez.
+- `survey.manage`: uygulama yönetimi; `survey.respond`: cevaplama;
+  `survey.platform`: uygulama kaydı ve uygulamalar arası merkezi raporlama.
+- `SurveyBuilder.Client` HTTP/DTO istemcisidir; EF Core bağımlılığı taşımaz.
+- MVC ve Blazor Server merkezi token'ı sunucuda tutar. WebAssembly aynı host'a cookie +
+  antiforgery ile bağlanır; merkezi bearer token ve istemci sırrı tarayıcıya aktarılmaz.
+- Yetkiler yalnızca UI'da gizlenmez; merkezi API ve veri sorguları tarafından uygulanır.
 
-Kurulum ve token sözleşmesi: [CENTRAL_SERVICE.md](planning/CENTRAL_SERVICE.md).
+## NuGet ile entegrasyon
 
-Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
+Üç paketi aynı preview sürümünde kullanın. Paketler CI'daki `survey-preview-packages`
+artifact'inden veya `artifacts/packages` yerel feed'inden alınır; nuget.org'da yayımlandığı
+varsayılmamalıdır. Tüketici projede npm, CDN veya JS/CSS dosya kopyalama gerekmez.
 
-## Yeni yetenekler (0.1.0-preview.3)
+| Paket | Kullanım |
+| --- | --- |
+| `SurveyBuilder.Client` | `AddSurveyClient`, `SurveyClient`, token sağlayıcısı ve DTO'lar |
+| `SurveyBuilder.Mvc` | `AddSurveyBuilderMvc`; `/survey-builder`, `/survey-platform` ve `/survey-response` |
+| `SurveyBuilder.Blazor` | `SurveyForm`, paketlenmiş Form.io runtime ve JS Interop |
 
-WebAssembly için `AddSurveyBffClient` ve sunucu tarafında `/survey-response` cookie +
-antiforgery uçları eklendi. Merkezi bearer token tarayıcıya aktarılmaz. Blazor paketi
-ASP.NET Core sunucu framework bağımlılığından çıkarıldı; WASM paket tüketici örneği
-`dotnet/samples/WasmPackageConsumer` altında bulunur. Kurulum: [Blazor README](dotnet/SurveyBuilder.Blazor/README.md).
+Sunucu host'u kendi kimlik sistemine bağlı **kullanıcıya özgü** `ISurveyAccessTokenProvider`
+kaydeder; API adresiyle `AddSurveyClient` çağırır. MVC modülü için static files,
+authentication, authorization ve `MapControllers` etkinleştirilir.
 
+Varsayılan MVC yönetim politikası `SurveyAdministrator` rolünü, merkezi konsol ise ayrı
+`SurveyPlatformAdministrator` rolünü gerektirir. Host bu politikaları kendi kurallarıyla
+değiştirebilir; merkezi JWT izinleri ayrıca kontrol edilir. Platform token'ını normal
+uygulama yöneticilerine vermeyin.
 
-- Yeni anket ekranından hizmet geri bildirimi veya etkinlik şablonu seçilebilir.
-- Koşullar yalnızca önceki koşulsuz tekli/çoklu seçim sorusunun bir değerine bağlanır.
-  Döngü, ileri referans, bilinmeyen seçenek ve etkin JavaScript reddedilir.
-  Gizlenen alan boş/eksik olmalıdır; dolu cevap enjekte edilemez.
-- Düzenleme ekranındaki sürüm bağlantıları toplam cevap, soru/seçenek sayıları, onarlı
-  cevap sayfaları ve o sayfanın CSV çıktısını açar. CSV tüm anketin toplu dışa aktarımı değildir.
-- Merkezi yönetici `/survey-platform` ekranından uygulama → anket → sürüm → sonuç akışını kullanır.
-  `SurveyPlatformAdministrator` host rolü ve `survey.platform` merkezi izni gerekir.
-  Merkezi yönetici `GET /api/platform/applications/` ile uygulama seçebilir;
-  `/{applicationId}/surveys` ve anket/sürüm altındaki `statistics` / `responses` uçları
-  yalnızca `survey.platform` iznine açıktır. Uygulama yönetim uçları claim kapsamını korur.
-- Kurulum, CI, health, yedekleme ve saklama kılavuzu: [OPERATIONS.md](planning/OPERATIONS.md).
+```razor
+@using SurveyBuilder.Blazor
+<SurveyForm SurveyId="@surveyId" OnCompleted="@HandleReceipt" />
+```
 
-## Kaynak ve bakım yaklaşımı
+Blazor Server interaktif render mode kullanır. WebAssembly'de yalnızca aynı host'un
+adresine `AddSurveyBffClient` kaydedilir; `ISurveyAccessTokenProvider` tarayıcıda bulunmaz.
+Bileşen `ISurveyRespondentClient` üzerinden uygun transport'u kullanır.
 
-- Kaynak: https://github.com/formio/formio.js
-- İlk geliştirme tabanı: `90732a2192f3cd909574b4bf5292a1bbaa3a0717`.
-- GitHub public fork'ları private olamadığından depo bağımsız private kopya olarak içe aktarılır.
-- Upstream çekirdeği değiştirilmedi. Yeni kod `survey-extensions/` altında izole edildi.
-- Orijinal açıklamalar: [README.upstream.md](README.upstream.md).
-- Upstream MIT bildirimi [LICENSE.txt](LICENSE.txt) içinde korunur.
-- Demo bağımlılığı `@formio/js` **5.7.0** sürümüne sabitlenir; güncelleme sonrasında testleri yeniden çalıştırın.
-- Bu depo için upstream yayınlama/deploy komutlarını çalıştırmayın. Yeni paket `private: true` olarak işaretlidir.
+Ayrıntılar: [istemci](dotnet/SurveyBuilder.Client/README.md),
+[MVC](dotnet/SurveyBuilder.Mvc/README.md), [Blazor ve WASM](dotnet/SurveyBuilder.Blazor/README.md).
+Bootstrap stilleri globaldir; tüketici uygulamanın temasıyla birlikte kontrol edilmelidir.
 
-## Çalışan ilk kapsam
+## Anket yetenekleri
 
-- Anket odaklı palet: kısa metin, uzun metin, tekli seçim, çoklu seçim ve seçim + açıklama.
-- Seçim + açıklama, yerleşik `container`, `radio`/`selectboxes`, `textarea` bileşenlerine dönüştürülür.
-  Böylece MVC ve Blazor tarafında özel bileşen kayıt sürümü uyuşmazlığı oluşmaz.
-- Açıklama **ortak ve her zaman görünürdür**; zorunluluk ve karakter sınırı ayarlanabilir.
-  Ayrıca şık başına açıklama ve seçilen şıkta zorunlu yorum desteklenir.
-- Türkçe palet başlıkları ve temel mesajlar; tüm upstream editörünün çevirisi tamamlanmış değildir.
-- Host başına örnek yönetimi; geç tamamlanan yüklemede temizleme, çift mount koruması ve veri kopyalama.
-- Tarayıcı örneği: tasarla → önizle → cevap JSON'unu gör.
+- Kısa/uzun metin, tekli/çoklu seçim, ortak açıklama ve şık başına açıklama.
+- Yalnızca seçilen şıkta zorunlu açıklama; hizmet geri bildirimi ve etkinlik şablonları.
+- Türkçe, desteklenen özelliklerle sınırlandırılmış soru ayarları. Klavyeyle soru ekleme
+  ve seçili soruyu düzenleme kontrolleri, görünür odak ve alanla ilişkilendirilmiş hatalar.
+- Taslak kaydetme, önizleme, yayınlama, yeni sürüm ve kapatma.
+- Her sürümün başlığı/şeması korunur. Yayınlanan sürüm değişmez; yeni yayın eski sürümü kapatır.
+- Kullanıcı başına sürüm başına tek cevap. Aynı cevabın tekrarı aynı makbuzu döndürür;
+  farklı cevap 409 verir. Önceki başarılı gönderimin makbuzu kapanıştan sonra da alınabilir.
+- Cevaplar sunucudaki sürüm şemasıyla doğrulanır. Sadece tarayıcı doğrulamasına güvenilmez.
 
-## Çalıştırma
+Koşul örneği: `{ "show": true, "when": "service.selection", "eq": "no" }`.
+Kaynak yalnızca daha önce gelen, koşulsuz bir tekli/çoklu seçim sorusu olabilir.
+Bilinmeyen kaynak/seçenek, ileri referans, zincir/döngü ve keyfi JavaScript reddedilir.
+Görünmeyen alanın cevabı boş/eksik olmalıdır; dolu cevap enjekte edilemez.
 
-Node.js 22 veya üzeri ve Python 3 kullanın:
+`toSurveyContract`, sabitlenmiş Form.io Builder çıktısını dar sunucu sözleşmesine
+çevirir; bilinmeyen etkin özellikleri sessizce silmez. Rich text, uzaktan veri ve kullanıcı
+kodu bu sözleşmede yoktur. Genel Form.io şemasını doğrudan güvenilir kabul etmeyin.
+
+Sınırlar: 256 KiB şema/cevap JSON'u, 200 bileşen, beş container seviyesi,
+soru başına 100 seçenek, metinlerde 10.000 karakter. API request sınırı 300 KiB'dır.
+
+## Sonuçlar
+
+Yönetim ekranındaki sürüm bağlantıları toplam cevap, soru/seçenek sayıları, onarlı
+cevap sayfaları ve **görüntülenen sayfanın** CSV çıktısını açar. Payda bilinmeden
+cevaplanma yüzdesi üretilmez. Serbest metinler HTML olarak çalıştırılmaz; CSV hücreleri
+alıntılanır ve formül başlangıçları etkisizleştirilir.
+
+`/survey-platform` merkezi yöneticiye uygulama → anket → sürüm → sonuç seçimi sağlar.
+Bu ekran ayrı rol ve merkezi `survey.platform` izni ister. Uygulama yöneticisinin rapor
+uçları her zaman token'ın uygulama kapsamını kullanır.
+
+## Çalıştırma ve doğrulama
+
+.NET 8 SDK (`global.json`), Node.js 22+ ve Python 3 gerekir. Maintainer olarak:
 
 ```sh
-cd survey-extensions
-npm ci --ignore-scripts
-npm test
-python -m http.server 8080 --bind 127.0.0.1
+npm ci --ignore-scripts --prefix survey-extensions
+python3 scripts/verify-survey.py
 ```
 
-http://localhost:8080/examples/ adresini açın. Örnek internet CDN'i kullanmaz;
-Form.io JS/CSS dosyalarını kurulan yerel paketten yükler. Üretimde `node_modules`
-klasörünü sunmayın; gerekli sabitlenmiş dosyaları uygulamanın statik dosya derlemesine alın.
-Örnek cevapları yalnızca bellekte tutar; sayfa yenilenince veriler kaybolur.
+Betik JS/domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
+üç nupkg üretimini ve temiz Client/MVC/Blazor/WASM paket tüketici derlemelerini çalıştırır.
+WASM örneği ayrıca publish edilir. `artifacts/packages` NuGet çıktısını içerir.
 
-## Şema ve cevap sözleşmesi
+CI iki job çalıştırır:
 
-```js
-import { createChoiceWithComment } from './survey/schema.js';
-const question = createChoiceWithComment({
-  key: 'service', label: 'Hizmetten memnun musunuz?',
-  choices: [{ label: 'Evet', value: 'yes' }, { label: 'Hayır', value: 'no' }],
-  multiple: false, required: true, commentRequired: false, maxLength: 2000,
-});
-```
+1. Test/pack/temiz tüketiciler ve Chromium: MVC oluştur/yayınla → Blazor Server cevapla →
+   WASM/BFF tekrar gönder → merkezi rapor → X/Y izolasyonu → sürüm geçmişi.
+2. Geçici SQL Server 2022: migration, transaction rollback, eşzamanlı gönderim, kapsam
+   ve gerçek HTTP yetkilendirme/readiness kontrolleri.
 
-Tekli seçim cevabı:
+SQL testleri `SURVEY_TEST_SQLSERVER` verilirse her fixture için rastgele, ayrı bir test
+veritabanı oluşturup yalnızca onu siler. Bu değişkeni üretim SQL sunucusuna yönlendirmeyin.
+SQLite, bUnit ve JSDOM testleri gerçek SQL/tarayıcı testlerinden ayrı raporlanır.
 
-```json
-{"service":{"selection":"yes","comment":"Hızlı hizmet."}}
-```
+Test durumu ve kanıtlar: [uygulama planı](planning/IMPLEMENTATION_PLAN.md).
 
-Çoklu seçimde `selection`, seçenek anahtarlarını boolean değerlerle taşıyan bir nesnedir.
-Soru/şık anahtarlarını yayımlandıktan sonra değiştirmeyin; görünen metin ile kalıcı kimliği ayırın.
-Aynı kapsamdaki soru anahtarlarının benzersizliği yayınlama sırasında sunucuda denetlenmelidir.
-
-## MVC entegrasyonu
-
-`src/schema.js` ve `src/interop.js` dosyalarını birlikte `wwwroot/survey/` altına alın.
-Sabitlenmiş Form.io tarayıcı bundle'ını ve CSS'ini sayfaya ekleyin. Örnek:
-
-```js
-import { mountBuilder, getSchema, dispose } from '/survey/interop.js';
-await mountBuilder(document.getElementById('builder'), savedSchema);
-const schema = await getSchema(document.getElementById('builder'));
-// schema, uygulamanızın yetkilendirilmiş ve antiforgery korumalı endpoint'ine gönderilir.
-await dispose(document.getElementById('builder'));
-```
-
-## Blazor entegrasyonu
-
-Adaptör ES modülüdür; `OnAfterRenderAsync` sonrasında `IJSRuntime` ile import edin:
-
-```csharp
-module = await JS.InvokeAsync<IJSObjectReference>("import", "./survey/interop.js");
-await module.InvokeAsync<bool>("mountRenderer", hostElement, schema);
-var answers = await module.InvokeAsync<JsonElement>("getAnswers", hostElement);
-```
-
-`schema` bir JSON nesnesi (`JsonElement` veya DTO) olmalı; JSON içeren string göndermeyin.
-Bileşen `IAsyncDisposable` uygulamalı; host kaldırılmadan önce modülün `dispose(hostElement)`
-fonksiyonunu, ardından `module.DisposeAsync()` çağırmalı. Server bağlantısı koparsa
-`JSDisconnectedException` ele alınmalı. Bu örnek tam Razor Class Library değildir;
-.NET derlemesi bu ilk sürümde henüz doğrulanmadı.
-
-`getAnswers` yalnızca veri alır; doğrulama veya kayıt başarısı anlamına gelmez.
-API gönderimi, hata gösterimi ve tekrar gönderim kararı uygulamanın sorumluluğundadır.
-Adaptör Form.io backend'ine cevap göndermez; JSON şemasını doğrudan render eder.
-
-## .NET 8 yayınlama modeli
-
-`dotnet/Survey.Core` bağımlılıksız domain kütüphanesidir. `SurveyDefinition` tek taslak,
-yayımlanan sürümün değişmezliği ve yeni yayın sırasında eski sürümün kapanmasını sağlar.
-Başlık ve JSON her versiyonda saklanır; cevaplar versiyon kimliğine bağlanmalıdır.
-`Publish` zorunlu bir sunucu şema doğrulayıcısı alır; doğrulama hata verirse durum değişmez.
+## X/Y örnekleri
 
 ```sh
-dotnet run --project dotnet/Survey.Core.Tests
+dotnet build dotnet/samples/Survey.SampleHost
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project dotnet/samples/Survey.SampleHost
 ```
 
-Test yürütücüsü harici test paketi gerektirmez ve başarısızlıkta sıfır olmayan kodla çıkar.
-Model `Survey.Persistence` üzerinden EF Core’a bağlandı; testler için aşağıdaki komutu da çalıştırın:
+- X: `http://127.0.0.1:5091/sample/sign-in`
+- Y: `http://127.0.0.1:5092/sample/sign-in`
+- Merkezi örnek API: loopback 5090; geçici SQLite ve her çalıştırmada üretilen test JWT anahtarı.
 
-```sh
-dotnet run --project dotnet/Survey.Persistence.Tests
-```
+Örnek host yalnızca Development içindir; üretime dağıtılmaz. Oturum açma kısayolu
+NuGet modüllerinde yoktur. WASM örneği `WASM_SAMPLE_ROOT=.../artifacts/wasm/wwwroot`
+verilirse `/wasm/` altında açılır; URL fragment'i anket kimliğidir.
 
-## Sunucu şema ve cevap sözleşmesi
+Statik tasarım demosu `survey-extensions/examples` altında kalır; merkezi backend'in
+ve üretim dağıtımının yerine geçmez. Mevcut demo CI/CD workflow'u ayrı çalışır.
 
-`SurveyContract.ValidateSchema` ve `ValidateAnswers` eklendi. Yayınlama örneği:
+## Kurulum ve işletim
 
-```csharp
-survey.Publish(draftId, SurveyContract.ValidateSchema);
-// publishedVersion sunucudan yüklenir; istek gövdesinden şema alınmaz.
-SurveyContract.ValidateAnswers(publishedVersion.Schema, answers);
-```
-
-Desteklenen türler: `textfield`, `textarea`, `radio`, `selectboxes`, `container`.
-Zorunluluk, metin uzunluğu, seçenek üyeliği, boolean seçimler, iç içe zorunlu alanlar,
-bilinmeyen alanlar ve tekrar eden JSON özellikleri doğrulanır. Sınırlar: 256 KiB JSON,
-200 bileşen, beş container seviyesi, soru başına 100 şık ve metinde 10.000 karakter.
-API ayrıca JSON parse edilmeden önce request boyutunu ve derinliğini sınırlandırmalıdır.
-
-**Bu dar bir sunucu sözleşmesidir; genel Form.io şema doğrulayıcısı değildir.**
-`createChoiceWithComment` çıktısı ortak fixture ile iki dilde test edilir. Ham Form.io
-Builder çıktısındaki ek özellikler otomatik kabul edilmez: desteklenmeyen özellikler,
-JavaScript, koşullar, rich text ve uzaktan veri ayarları reddedilir. `toSurveyContract` adaptörü sabitlenmiş Builder çıktısını dönüştürür; bilinmeyen etkin
-ayarları yoluyla birlikte reddeder. MVC ekranı bu adaptörü kaydetme ve önizleme sırasında kullanır.
-Bilinmeyen kuralları sessizce silerek yayınlamayın; anketin anlamını değiştirebilir.
-Cevap metinlerini HTML olarak render etmeyin; çıktı encoding host uygulamanın sorumluluğudur.
-
-## EF Core kalıcılığı ve cevap kaydı
-
-`SurveyService`, `IDbContextFactory<SurveyDbContext>` kullanır; repository katmanı yoktur.
-Host, factory’yi `UseSqlServer(connectionString)` ile kaydeder. Her komut yeni context
-ve tek `SaveChangesAsync` kullanır; ilişkisel transaction tüm değişiklikleri birlikte kaydeder.
-
-- `CreateAsync`, `EditDraftAsync`, `PublishAsync`, `StartRevisionAsync`, `CloseAsync`, `GetAsync` hazır.
-- Yönetim komutlarına `StoredSurvey.Revision` geri gönderilir. Eski token veya kayıt sırasında
-  yarışan değişiklik `DbUpdateConcurrencyException` üretir; host bunu 409’a çevirmelidir.
-- `SubmitAsync` şemayı veritabanındaki sürümden yükler ve cevapları doğrular. İstemciden şema almaz.
-- Politika: **kullanıcı başına, sürüm başına tek cevap**. Aynı JSON cevabının tekrarı aynı makbuzu
-  döndürür; farklı cevap reddedilir. Kapanış sonrasında da önceki başarılı gönderimin makbuzu alınabilir.
-- Cevap eklenmesi de anket concurrency token’ını değiştirir. Kapanışla yarışan kayıt atomik olarak
-  geri alınır. Bu tercih aynı ankete yoğun eşzamanlı gönderimde çakışma yaratabilir; host kontrollü
-  tekrar denemeli. Çift gönderim yarışında benzersiz indeks de `DbUpdateException` üretebilir.
-- `subjectId` yalnızca sunucunun doğruladığı kimlikten gelmelidir. Anket erişim kontrolü host’a aittir.
-  SQL Server’da kimlik karşılaştırması binary collation kullanır; baş/son boşluk kabul edilmez.
-
-Testler gerçek SQLite ilişkisel veritabanında çalışır; EF InMemory kullanılmaz. SQL Server DDL
-üretimi ayrıca doğrulanır; canlı SQL Server bağlantısıyla migration/transaction testi henüz yapılmadı.
-Veritabanı tablolarına doğrudan yazma bu servis kurallarını atlayabilir; uygulama yazımları servis üzerinden yürütülmelidir.
-
-## SQL Server migration
-
-İlk migration ve model snapshot `dotnet/Survey.Persistence/Migrations` altında tutulur.
-Aşağıdaki komutlar SQL Server’a bağlanmadan idempotent dağıtım script’i üretir:
+[Merkezi servis sözleşmesi](planning/CENTRAL_SERVICE.md) ve
+[işletim kılavuzu](planning/OPERATIONS.md) yapılandırma, kimlik, yedekleme, saklama,
+health/readiness ve sürüm uyumluluğunu açıklar. API startup sırasında migration uygulamaz.
+İdempotent SQL üretimi:
 
 ```sh
 cd dotnet
@@ -205,63 +146,18 @@ dotnet tool restore
 dotnet ef migrations script --idempotent --project Survey.Persistence --output survey-storage.sql
 ```
 
-Script’i inceleyip hedef veritabanına kendi dağıtım sürecinizle uygulayın. `EnsureCreated`
-yalnızca geçici SQLite test veritabanında kullanılır; production migration yerine kullanılmaz.
-`SurveyDesignTimeFactory`, bağlantı gerektiğinde `SURVEY_SQL_CONNECTION` ortam değişkenini okur.
-Üretim parolalarını kaynak koda veya komut geçmişine yazmayın. Migration’ın `Down` işlemi
-cevap tablolarını siler; üretim geri alma işlemi veri yedeği ve ayrı değerlendirme gerektirir.
+Script'i inceleyerek ayrı dağıtım hesabıyla uygulayın. Eski veriler
+`LEGACY_UNASSIGNED` altında devre dışıdır; gerçek sahiplik belirlenmeden açılmaz.
+`SurveyService` doğrudan EF Core factory kullanır; repository veya MediatR katmanı yoktur.
+Eşzamanlı değişikliklerde 409 üretilir; istemci mutasyonları körlemesine tekrar denemez.
 
-## Üretim öncesi zorunlu sonraki işler
+Gerçek dağıtım için SQL hedefi, kimlik sağlayıcısı, private feed adresi ve yayınlama
+kimliği hâlâ gereklidir. CI başarısı üretim kurulumunun tamamlandığı anlamına gelmez.
 
-1. **Kalıcılık doğrulaması:** EF Core eşlemesi ve cevap servisi tamamlandı; SQL Server üzerinde migration ve eşzamanlılık testi yapılmalı.
-2. **Şema entegrasyonu:** tamamlanan dar sunucu sözleşmesini Builder kaydetme/yayınlama akışına bağlama; desteklenmeyen ayarları yöneticiye gösterme.
-3. **Cevap entegrasyonu:** tamamlanan doğrulayıcıyı sunucudan yüklenen versiyonla kayıt endpoint’ine bağlama. Koşullu sorular henüz desteklenmez.
-4. **Erişim:** yönetici yetkisi, anket erişim politikası, cookie kullanılıyorsa antiforgery,
-   cevap sahibini sunucu oturumundan belirleme; servisteki tekrar gönderim kontrolünü HTTP hata/tekrar deneme akışına bağlama.
-5. **Entegrasyon:** gerçek MVC kaydetme endpoint'i ve .NET 8 Blazor örneği; tarayıcı uçtan uca testleri.
-6. Şık başına açıklama, koşullu sorular, tam Türkçe çeviri ve erişilebilirlik doğrulaması.
+## Kaynak ve lisans
 
-Paletten veya editörden ayar gizlemek bir güvenlik sınırı değildir. Form.io genel amaçlı
-motor olarak kod/uzak veri çalıştırabilen özellikler içerir; güvenilmeyen şemaları bu
-prototipe doğrudan vermeyin. Özellikle `getAnswers` çıktısına istemci doğrulaması yapıldı
-varsayımıyla güvenmeyin.
-
-## Test ve commit yaklaşımı
-
-`survey-extensions` kendi test komutuna sahiptir; kök upstream test komutuna eklenmedi.
-JavaScript testleri, sabitlenmiş Form.io tarayıcı bundle’ını JSDOM içinde yükleyerek builder ve renderer
-entegrasyonunu da doğrular. Gerçek tarayıcı görsel/uçtan uca testleri henüz çalıştırılmadı.
-.NET domain testleri yukarıdaki komutla ayrı çalıştırılır.
-Bağımsız builder, Form.io proje ID’si olmadığında `Missing projectId` uyarısı verebilir;
-bu prototipte Form.io backend projesi kullanılmaz.
-Node testleri şema sözleşmesini, değişebilir veri izolasyonunu ve async yaşam döngüsünü sınar.
-Her özellik, testleriyle aynı atomik commit içinde tutulur. Public API davranışı JSDoc
-ile; gelecekte eklenecek C# API'leri XML `summary` ile açıklanmalıdır. Yorumlar kodun
-ne yaptığını tekrarlamak yerine nedenlerini ve yaşam döngüsü sınırlarını anlatır.
-
-Upstream çekirdeği değişirse onun test/lint/type-check ve etkilenen bağımlı paket testleri
-ayrıca çalıştırılmalıdır. Bu repo kopyası upstream monorepo'daki tüm bağımlı paketleri içermez.
-
-## UI paketleri ve yerel X/Y örneği
-
-- `SurveyBuilder.Mvc`: `AddSurveyBuilderMvc()`; `/survey-builder` yönetim ekranı.
-- `SurveyBuilder.Blazor`: `<SurveyForm SurveyId="@id" OnCompleted="@callback" />`.
-- Her iki paket JS, Form.io, Bootstrap ve ikon/font dosyalarını içerir. Tüketici projede npm/CDN gerekmez.
-- Bootstrap stilleri globaldir; host temasına etkisi entegrasyonda değerlendirilmelidir.
-- `dotnet/samples/UiPackageConsumer` yalnızca PackageReference kullanır.
-- `dotnet/samples/Survey.SampleHost` merkezi API + X/Y tüketicilerini loopback üzerinde başlatır;
-  **yalnızca Development ortamı içindir, üretime dağıtılmamalıdır.**
-
-```sh
-npm ci --ignore-scripts --prefix survey-extensions
-dotnet build dotnet/samples/Survey.SampleHost
-python scripts/smoke-central-sample.py
-dotnet run --project dotnet/Survey.Ui.Tests
-dotnet run --project dotnet/Survey.Blazor.Tests
-```
-
-Örneği elle açmak için `ASPNETCORE_ENVIRONMENT=Development` ile SampleHost'u çalıştırın.
-X: `http://127.0.0.1:5091/sample/sign-in`, Y: `http://127.0.0.1:5092/sample/sign-in`.
-Oturum açma kısayolu ve geçici JWT anahtarı yalnızca örnek host'tadır; NuGet modüllerine dahil değildir.
-Merkezi örnek servis SQLite kullanır. `smoke-central-sample.py`, HTTP zincirini doğrular;
-gerçek tarayıcı etkileşiminin veya SQL Server testinin yerine geçmez.
+Form.io.js tabanı: `90732a2192f3cd909574b4bf5292a1bbaa3a0717`; çalışma zamanı `@formio/js 5.7.0`.
+Upstream çekirdeği değiştirilmedi; ek kod `survey-extensions` ve `dotnet` altında tutulur.
+Orijinal açıklamalar [README.upstream.md](README.upstream.md), MIT bildirimi
+[LICENSE.txt](LICENSE.txt) içindedir. UI nupkg'leri Form.io, Bootstrap ve ikon lisanslarını içerir.
+Yeni özellikler testlerle commit edilir; upstream çekirdeği değiştirilirse onun kontrolleri ayrıca çalıştırılır.
