@@ -67,7 +67,9 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     {
         var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetFullPath(wasmRoot));
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files, RequestPath = "/wasm" });
-        app.UseStaticFiles(new StaticFileOptions { FileProvider = files, RequestPath = "/wasm" });
+        var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        contentTypes.Mappings[".dat"] = "application/octet-stream";
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = files, RequestPath = "/wasm", ContentTypeProvider = contentTypes });
     }
     app.UseStaticFiles(); app.UseAuthentication(); app.UseAuthorization(); app.UseAntiforgery();
     app.MapControllers();

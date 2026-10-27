@@ -1,0 +1,14 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SurveyBuilder.Client;
+
+// Source-generated metadata keeps browser transport safe under WebAssembly publish trimming.
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(SurveyVersion))]
+[JsonSerializable(typeof(SurveyReceipt))]
+[JsonSerializable(typeof(BffAntiforgeryToken))]
+[JsonSerializable(typeof(BffAnswerRequest))]
+internal partial class SurveyJsonContext : JsonSerializerContext;
+internal sealed record BffAntiforgeryToken(string Token);
+internal sealed record BffAnswerRequest(JsonElement Answers);

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace SurveyBuilder.Client;
 
@@ -8,27 +9,26 @@ public sealed class SurveyBffClient(HttpClient http) : ISurveyRespondentClient
 {
     /// <summary>Loads the published version through the authenticated host.</summary>
     public Task<SurveyVersion> GetPublishedAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Send<SurveyVersion>(new HttpRequestMessage(HttpMethod.Get, $"survey-response/{id}"), cancellationToken);
+        Send(new HttpRequestMessage(HttpMethod.Get, $"survey-response/{id}"), SurveyJsonContext.Default.SurveyVersion, cancellationToken);
 
     /// <summary>Gets a host antiforgery token and posts a response without replaying failed mutations.</summary>
     public async Task<SurveyReceipt> SubmitAsync(Guid id, Guid versionId, JsonElement answers, CancellationToken cancellationToken = default)
     {
-        var token = await Send<AntiforgeryToken>(new HttpRequestMessage(HttpMethod.Get, "survey-response/csrf"), cancellationToken);
+        var token = await Send(new HttpRequestMessage(HttpMethod.Get, "survey-response/csrf"), SurveyJsonContext.Default.BffAntiforgeryToken, cancellationToken);
         if (string.IsNullOrWhiteSpace(token.Token)) throw new InvalidOperationException("Host antiforgery token is missing.");
-        var request = new HttpRequestMessage(HttpMethod.Post, $"survey-response/{id}/versions/{versionId}") { Content = JsonContent.Create(new { answers }) };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"survey-response/{id}/versions/{versionId}") { Content = JsonContent.Create(new BffAnswerRequest(answers), SurveyJsonContext.Default.BffAnswerRequest) };
         request.Headers.Add("RequestVerificationToken", token.Token);
-        return await Send<SurveyReceipt>(request, cancellationToken);
+        return await Send(request, SurveyJsonContext.Default.SurveyReceipt, cancellationToken);
     }
 
-    private async Task<T> Send<T>(HttpRequestMessage request, CancellationToken ct)
+    private async Task<T> Send<T>(HttpRequestMessage request, JsonTypeInfo<T> jsonType, CancellationToken ct)
     {
         using (request)
         using (var response = await http.SendAsync(request, ct))
         {
             if (!response.IsSuccessStatusCode) throw new SurveyApiException(response.StatusCode);
-            return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct)
+            return await response.Content.ReadFromJsonAsync(jsonType, cancellationToken: ct)
                 ?? throw new InvalidOperationException("Host returned an empty response.");
         }
     }
-    private sealed record AntiforgeryToken(string Token);
 }
