@@ -70,6 +70,8 @@ export function createSurveyBuilderOptions() {
       maxLength:'{{field}} en fazla {{length}} karakter olmalıdır.',
       pattern:'{{field}} biçimini kontrol edin.',
       invalid:'{{field}} geçerli değil.',
+      min:'{{field}} en az {{min}} olmalıdır.',max:'{{field}} en fazla {{max}} olmalıdır.',
+      invalid_number:'{{field}} geçerli bir sayı olmalıdır.',
       'Drop components here':'Soruları buraya bırakın',
     } },
     builder: {

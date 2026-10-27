@@ -72,15 +72,19 @@ test('renderer links required-field errors to labeled inputs and clears stale li
  try{
   dom.window.eval(readFileSync(new URL('../../node_modules/@formio/js/dist/formio.full.min.js',import.meta.url),'utf8'));
   const api=createSurveyInterop(dom.window.Formio),host=dom.window.document.querySelector('main');
-  await api.mountRenderer(host,{display:'form',components:[{type:'textfield',key:'answer',label:'Yanıt',input:true,validate:{required:true}}]});
+  for(const type of ['textfield','radio','selectboxes']){
+  const field={type,key:'answer',label:'Yanıt',input:true,validate:{required:true}};
+  if(type!=='textfield')field.values=[{label:'Evet',value:'yes'}];
+  await api.mountRenderer(host,{display:'form',components:[field]});
   await api.getAnswers(host);
   const input=host.querySelector('input');
   assert.ok(host.querySelector('label[for="'+input.id+'"]'));
-  assert.equal(input.getAttribute('aria-invalid'),'true');
+  if(type==='textfield')assert.equal(input.getAttribute('aria-invalid'),'true');
   const errorId=input.getAttribute('aria-describedby');assert.ok(errorId);
   assert.match(dom.window.document.getElementById(errorId).textContent,/zorunludur/);
-  await api.setAnswers(host,{answer:'Geçerli'});await api.getAnswers(host);
+  await api.setAnswers(host,{answer:type==='textfield'?'Geçerli':type==='radio'?'yes':{yes:true}});await api.getAnswers(host);
   assert.equal(input.hasAttribute('aria-describedby'),false);
   await api.dispose(host);
+  }
  }finally{dom.window.close();}
 });

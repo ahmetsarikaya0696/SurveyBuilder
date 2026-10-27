@@ -101,8 +101,7 @@ function linkFieldErrors(host){
  for(const input of host.querySelectorAll?.('input,textarea,select')??[]){
   const previous=new Set((input.dataset.surveyErrorIds??'').split(' ').filter(Boolean));
   const descriptions=(input.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&!previous.has(id));
-  const errors=input.getAttribute('aria-invalid')==='true'
-   ? [...(input.closest('.formio-component')?.querySelectorAll('[ref="messageContainer"] .error')??[])] : [];
+  const errors=[...(input.closest('.formio-component')?.querySelectorAll('[ref="messageContainer"] .error')??[])];
   const ids=errors.map((error,index)=>error.id||(error.id=input.id+'-survey-error-'+index));
   input.dataset.surveyErrorIds=ids.join(' ');
   const value=[...new Set([...descriptions,...ids])].join(' ');
