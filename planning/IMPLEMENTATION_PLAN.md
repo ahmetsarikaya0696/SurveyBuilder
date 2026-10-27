@@ -69,30 +69,36 @@ Her geliştirme testleri ve gerekli README değişiklikleriyle atomik commit ola
 ## T07 — X / Y örnek uygulamaları ve uçtan uca doğrulama
 - [x] Tek merkezi servise bağlanan X ve Y örnekleri.
 - [ ] MVC'de oluştur → yayınla → Blazor'da cevapla → merkezde sonucu gör.
-- [ ] X/Y liste ve erişim izolasyonu; aynı kullanıcı kimliği ile bağımsız cevaplar.
+- [x] X/Y liste ve erişim izolasyonu; aynı kullanıcı kimliği ile bağımsız cevaplar.
 - [ ] Gerçek tarayıcı testi: yeniden yükleme, hata düzeltme, eski sürüm ve tekrar gönderim.
 - [ ] Gerçek SQL Server: migration, rollback davranışı ve paralel gönderim testi.
 
 ## T08 — Anket yetenekleri ve kullanıcı deneyimi
-- [ ] Şık başına açıklama ve yalnızca belirli seçeneklerde zorunlu açıklama.
-  - [ ] Editör, veri sözleşmesi, renderer ve sunucu doğrulamasını birlikte güncelle.
-- [ ] Koşullu sorular: sınırlı deklaratif kurallar; keyfi JavaScript çalıştırma.
-  - [ ] Döngü / bilinmeyen soru kontrolü; görünmeyen alanın cevap politikasını tanımla.
-- [ ] Hazır şablonlar; mevcut şablondan yeni taslak oluşturma.
+- [x] Şık başına açıklama ve yalnızca belirli seçeneklerde zorunlu açıklama.
+  - [x] Editör, veri sözleşmesi, renderer ve sunucu doğrulamasını birlikte güncelle.
+- [x] Koşullu sorular: sınırlı deklaratif kurallar; keyfi JavaScript çalıştırma.
+  - [x] Döngü / bilinmeyen soru kontrolü; görünmeyen alanın cevap politikasını tanımla.
+- [x] Hazır şablonlar; mevcut şablondan yeni taslak oluşturma.
 - [ ] Tam Türkçe metinler, klavye erişimi, label/hata ilişkileri ve mobil görünüm.
 
 ## T09 — Merkezi raporlama
-- [ ] Uygulama ve sürüm bazında cevap sayısı / seçenek dağılımları.
-- [ ] Yetkili kullanıcıya sayfalı cevap listesi ve CSV çıktısı.
-  - [ ] CSV formül enjeksiyonunu engelle; serbest metinleri HTML olarak render etme.
-- [ ] Merkezi yöneticinin uygulama seçerek görüntülemesi; uygulama yetkisinin sınırı aşmaması.
-- [ ] Payda bilinmiyorsa cevaplanma oranı uydurma; yalnızca ölçülebilen metrikleri göster.
+- [x] Uygulama ve sürüm bazında cevap sayısı / seçenek dağılımları.
+- [x] Yetkili kullanıcıya sayfalı cevap listesi ve CSV çıktısı.
+  - [x] CSV formül enjeksiyonunu engelle; serbest metinleri HTML olarak render etme.
+- [x] Merkezi yöneticinin uygulama seçerek görüntülemesi; uygulama yetkisinin sınırı aşmaması.
+  - [x] Yetkili uygulama listeleme/seçme ve rapor API’leri; kapsam testleri.
+  - [x] Merkezi yönetici için uygulama seçici UI; ayrı rol ve API izni kontrolü.
+- [x] Payda bilinmiyorsa cevaplanma oranı uydurma; yalnızca ölçülebilen metrikleri göster.
 
 ## T10 — Dağıtım, işletim ve sürümleme
-- [ ] Yapılandırma/kurulum kılavuzu, paket uyumluluk matrisi ve örnekler.
+- [x] Yapılandırma/kurulum kılavuzu, paket uyumluluk matrisi ve örnekler.
 - [ ] CI: .NET, JS, migration drift, pack ve temiz tüketici testleri.
+  - [x] Tek doğrulama betiği, test/pack workflow ve izole SQL Server job tanımı.
+  - [ ] Uzak CI çalışmasının başarılı tamamlandığına dair kanıt.
 - [ ] Health/readiness, yapılandırılmış log ve correlation ID; cevap içeriğini loglama.
-- [ ] Yedekleme/geri yükleme ve veri saklama/silme prosedürü.
+  - [x] Live/ready endpoint’leri, migration kontrolü ve correlation yanıt başlığı.
+  - [ ] Gerçek SQL üzerinde hazır/hazır değil geçişinin testi.
+- [x] Yedekleme/geri yükleme ve veri saklama/silme prosedürü.
 - [ ] Private feed'e preview paketlerini yayınlama ve merkezi servisi hedef ortama kurma.
   - [ ] Gerekli gerçek ortam girdileri: SQL Server hedefi, kimlik sağlayıcısı, private feed ve yayınlama yetkisi.
   - [ ] Bu girdiler yokken test/pack tamamlanabilir; gerçek yayın/kurulum tamamlandı sayılmaz.
@@ -105,9 +111,11 @@ commitler kalıcı ilerleme noktasıdır; kota nedeniyle kesilen oturum kendi ke
 
 ## Son doğrulama kaydı
 
-- MVC: 5 HTTP/antiforgery/statik dosya testi.
+- MVC: 8 HTTP/antiforgery/statik dosya/rapor kaçış/platform konsolu testi.
 - Blazor: 3 bUnit davranış/yaşam döngüsü kontrolü.
-- JavaScript: 13 test (geç yüklenen renderer temizliği dahil).
+- JavaScript: 15 test (koşullu tekli/çoklu seçim ve şablon bağımsızlığı dahil).
+- Domain: 12; persistence: 12; API/istemci: 11 kontrol geçti.
+- SQL fixture migration ve paralel gönderim testi eklendi; canlı SQL sonucu henüz yok.
 - Üç preview nupkg üretildi; MVC/Blazor paketleri temiz tüketici projede derlendi.
 - X/Y örneğinde gerçek JWT + HTTP + SQLite zinciri çalıştı; bu bir gerçek tarayıcı testi değildir.
 - Chromium başlatma socket kısıtı nedeniyle engellendi; tarayıcı testi açık bırakıldı.

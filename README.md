@@ -5,7 +5,7 @@ Blazor tarafında aynı JSON şemasıyla cevap toplamak için başlangıç altya
 
 **Durum: 0.1 istemci prototipi. Üretime hazır bir anket yönetim sistemi değildir.**
 .NET versiyon modeli, EF Core kalıcılığı ve cevap kayıt servisi eklendi.
-Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC ve Blazor preview UI paketleri eklendi. Gerçek tarayıcı/SQL Server doğrulaması ve raporlama henüz tamamlanmadı.
+Uygulama kapsamlı HTTP API ve .NET istemcisi eklendi. MVC ve Blazor preview UI paketleri eklendi. Uygulama/sürüm raporları, sayfalı cevaplar ve CSV eklendi. Gerçek tarayıcı/SQL Server doğrulaması ve hedef ortama dağıtım henüz tamamlanmadı.
 
 ## Hedef mimari ve geliştirme takibi
 
@@ -16,6 +16,21 @@ ApplicationId erişim sınırıdır; ApplicationCode yalnızca kullanıcıya gö
 Kurulum ve token sözleşmesi: [CENTRAL_SERVICE.md](planning/CENTRAL_SERVICE.md).
 
 Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
+
+## Yeni yetenekler (0.1.0-preview.2)
+
+- Yeni anket ekranından hizmet geri bildirimi veya etkinlik şablonu seçilebilir.
+- Koşullar yalnızca önceki koşulsuz tekli/çoklu seçim sorusunun bir değerine bağlanır.
+  Döngü, ileri referans, bilinmeyen seçenek ve etkin JavaScript reddedilir.
+  Gizlenen alan boş/eksik olmalıdır; dolu cevap enjekte edilemez.
+- Düzenleme ekranındaki sürüm bağlantıları toplam cevap, soru/seçenek sayıları, onarlı
+  cevap sayfaları ve o sayfanın CSV çıktısını açar. CSV tüm anketin toplu dışa aktarımı değildir.
+- Merkezi yönetici `/survey-platform` ekranından uygulama → anket → sürüm → sonuç akışını kullanır.
+  `SurveyPlatformAdministrator` host rolü ve `survey.platform` merkezi izni gerekir.
+  Merkezi yönetici `GET /api/platform/applications/` ile uygulama seçebilir;
+  `/{applicationId}/surveys` ve anket/sürüm altındaki `statistics` / `responses` uçları
+  yalnızca `survey.platform` iznine açıktır. Uygulama yönetim uçları claim kapsamını korur.
+- Kurulum, CI, health, yedekleme ve saklama kılavuzu: [OPERATIONS.md](planning/OPERATIONS.md).
 
 ## Kaynak ve bakım yaklaşımı
 
@@ -34,7 +49,7 @@ Kalan task ve subtasklar: [IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.
 - Seçim + açıklama, yerleşik `container`, `radio`/`selectboxes`, `textarea` bileşenlerine dönüştürülür.
   Böylece MVC ve Blazor tarafında özel bileşen kayıt sürümü uyuşmazlığı oluşmaz.
 - Açıklama **ortak ve her zaman görünürdür**; zorunluluk ve karakter sınırı ayarlanabilir.
-  Şık başına açıklama ve koşullu zorunluluk sonraki kapsamdır.
+  Ayrıca şık başına açıklama ve seçilen şıkta zorunlu yorum desteklenir.
 - Türkçe palet başlıkları ve temel mesajlar; tüm upstream editörünün çevirisi tamamlanmış değildir.
 - Host başına örnek yönetimi; geç tamamlanan yüklemede temizleme, çift mount koruması ve veri kopyalama.
 - Tarayıcı örneği: tasarla → önizle → cevap JSON'unu gör.

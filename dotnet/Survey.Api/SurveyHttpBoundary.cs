@@ -12,6 +12,8 @@ public sealed class SurveyHttpBoundary(RequestDelegate next, ILogger<SurveyHttpB
     /// <summary>Runs a bounded API request; unexpected failures never expose database or stack details.</summary>
     public async Task InvokeAsync(HttpContext context)
     {
+        // Use the server-generated trace identity; never echo an untrusted correlation header.
+        context.Response.Headers["X-Correlation-ID"] = context.TraceIdentifier;
         context.Response.Headers.CacheControl = "no-store";
         try
         {

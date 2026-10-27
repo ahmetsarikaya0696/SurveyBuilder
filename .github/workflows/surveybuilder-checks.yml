@@ -1,0 +1,50 @@
+name: SurveyBuilder checks
+on:
+  pull_request:
+    paths: ['dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+  push:
+    branches: [main]
+    paths: ['dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --prefix survey-extensions
+      - run: python3 scripts/verify-survey.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-preview-packages
+          path: artifacts/packages/*.nupkg
+  sql-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Survey_CI_Only_932!password
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Survey_CI_Only_932!password' -C -Q 'SELECT 1'"
+          --health-interval=10s --health-timeout=5s --health-retries=20
+    env:
+      SURVEY_TEST_SQLSERVER: 'Server=localhost,1433;User ID=sa;Password=Survey_CI_Only_932!password;TrustServerCertificate=True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build dotnet/Survey.Persistence.Tests -p:UseSharedCompilation=false -m:1
+      - run: dotnet dotnet/Survey.Persistence.Tests/bin/Debug/net8.0/Survey.Persistence.Tests.dll
