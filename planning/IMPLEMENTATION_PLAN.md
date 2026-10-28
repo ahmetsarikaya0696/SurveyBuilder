@@ -131,3 +131,13 @@ commitler kalıcı ilerleme noktasıdır; kota nedeniyle kesilen oturum kendi ke
 - Gerçek kimlik sağlayıcısı ve private feed yayını henüz tamamlanmadı.
 - Gerçek Chromium E2E: MVC → Blazor Server → paketlenmiş WebAssembly → BFF → rapor akışı geçti.
 - Kanıt: https://github.com/ahmetsarikaya0696/SurveyBuilder/actions/runs/40583616373
+
+## .NET-only NuGet üretimi — preview.4
+
+- [x] UI paketlerinin node_modules ön koşulunu kaldır; dağıtım varlıklarını lisans ve SHA-256 kaydıyla depoda tut.
+- [x] Üç paketi yalnızca `dotnet msbuild dotnet/Survey.Pack.proj` ile üret.
+- [x] Node.js/Python içermeyen SDK container için paketleme ve temiz tüketici publish CI kontrolü ekle.
+- [x] Kurulum dokümanlarını ve örnek paket sürümlerini güncelle.
+
+JS/Python araçları yalnızca isteğe bağlı geliştirici regresyon testlerinde kullanılır.
+Merkezi API, kimlik sağlayıcısı ve SQL Server yapılandırması hâlâ gereklidir.

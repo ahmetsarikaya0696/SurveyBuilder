@@ -10,8 +10,8 @@ Cookie mutations require antiforgery. The central API token stays in the server-
 no identity-provider secrets are sent to the browser. Use a per-user management token.
 
 Form.io 5.7.0 and adapter JS/CSS are included as static web assets. Consumers do not need npm,
-a CDN, or manual asset copying. Package maintainers run `npm ci --ignore-scripts` in
-`survey-extensions` before building or packing. Original MIT notice is included in the nupkg.
+Python, Node.js, a CDN, or manual asset copying. Building and packing from source
+also requires only the .NET SDK: `dotnet msbuild dotnet/Survey.Pack.proj`. Original MIT notice is included in the nupkg.
 
 The supported question editor is Turkish and limited to the central schema contract.
 Keyboard controls add/open questions without dragging. Renderer errors are associated

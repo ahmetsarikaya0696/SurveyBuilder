@@ -9,6 +9,33 @@ on:
 permissions:
   contents: read
 jobs:
+  dotnet-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack and publish with only the .NET SDK
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:8.0 sh -eu -c '
+            ! command -v node
+            ! command -v npm
+            ! command -v python
+            ! command -v python3
+            test ! -d survey-extensions/node_modules
+            cd dotnet/vendor && sha256sum -c SHA256SUMS && cd /src
+            dotnet msbuild dotnet/Survey.Pack.proj -v:minimal
+            for name in PackageConsumer UiPackageConsumer WasmPackageConsumer; do
+              cp -r dotnet/samples/$name /tmp/$name
+              dotnet restore /tmp/$name --source /src/artifacts/packages --source https://api.nuget.org/v3/index.json
+              dotnet publish /tmp/$name --no-restore -p:WasmBuildNative=false -p:UseSharedCompilation=false -o /tmp/published/$name
+            done
+            test -s /tmp/published/UiPackageConsumer/wwwroot/_content/SurveyBuilder.Mvc/formio.full.min.js
+            test -s /tmp/published/WasmPackageConsumer/wwwroot/_content/SurveyBuilder.Blazor/formio.full.min.js
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-dotnet-only-packages
+          path: artifacts/packages/*.nupkg
   test-and-pack:
     runs-on: ubuntu-latest
     timeout-minutes: 20

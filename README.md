@@ -4,7 +4,7 @@ Tek merkezi API ve SQL Server üzerinde anket tasarlama, versiyonlama, cevap top
 raporlama. MVC yönetim ekranı, Blazor Server ve WebAssembly cevaplama bileşeni NuGet
 paketleriyle farklı uygulamalara eklenir. Tüketici projeler veritabanına bağlanmaz.
 
-**Sürüm: `0.1.0-preview.3`.** Yerel ve CI kontrolleri, gerçek SQL Server ve Chromium
+**Sürüm: `0.1.0-preview.4`.** Yerel ve CI kontrolleri, gerçek SQL Server ve Chromium
 akışları çalıştırıldı. Gerçek kimlik sağlayıcısına/üretim ortamına kurulum ve private
 feed yayını yapılmış değildir. Paket kurmak merkezi servis kurulumunun yerine geçmez.
 
@@ -24,7 +24,7 @@ feed yayını yapılmış değildir. Paket kurmak merkezi servis kurulumunun yer
 
 Üç paketi aynı preview sürümünde kullanın. Paketler CI'daki `survey-preview-packages`
 artifact'inden veya `artifacts/packages` yerel feed'inden alınır; nuget.org'da yayımlandığı
-varsayılmamalıdır. Tüketici projede npm, CDN veya JS/CSS dosya kopyalama gerekmez.
+varsayılmamalıdır. Tüketici projede Python, Node.js, npm, CDN veya JS/CSS dosya kopyalama gerekmez.
 
 | Paket | Kullanım |
 | --- | --- |
@@ -91,7 +91,24 @@ uçları her zaman token'ın uygulama kapsamını kullanır.
 
 ## Çalıştırma ve doğrulama
 
-.NET 8 SDK (`global.json`), Node.js 22+ ve Python 3 gerekir. Maintainer olarak:
+Paket üretimi, kaynak koddan .NET derlemesi ve örnek host için yalnızca .NET 8 SDK
+(`global.json`) gerekir. JS/CSS/font dosyaları lisanslarıyla `dotnet/vendor` içinde hazırdır.
+
+```sh
+dotnet msbuild dotnet/Survey.Pack.proj
+```
+
+Üç NuGet paketi `artifacts/packages` içine yazılır. Tüketici projeye örneğin:
+
+```sh
+dotnet add package SurveyBuilder.Mvc --version 0.1.0-preview.4 --source /path/to/artifacts/packages
+```
+
+API adresi ve host kimlik/token sağlayıcısı yukarıdaki entegrasyon adımlarıyla yapılandırılır.
+Merkezi API/SQL Server mimarisi ve uygulama izolasyonu korunur.
+
+İsteğe bağlı geliştirici regresyon paketinin tamamı (JS, HTTP ve tarayıcı testleri)
+Node.js 22+ ve Python 3 kullanır; kurulumun, NuGet üretiminin veya çalışmanın bağımlılığı değildir:
 
 ```sh
 npm ci --ignore-scripts --prefix survey-extensions
@@ -102,7 +119,7 @@ Betik JS/domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneği
 üç nupkg üretimini ve temiz Client/MVC/Blazor/WASM paket tüketici derlemelerini çalıştırır.
 WASM örneği ayrıca publish edilir. `artifacts/packages` NuGet çıktısını içerir.
 
-CI iki job çalıştırır:
+CI ayrıca Node.js/Python bulunmayan .NET SDK container içinde paket üretimi ve temiz tüketici publish kontrolü çalıştırır. Diğer job’lar:
 
 1. Test/pack/temiz tüketiciler ve Chromium: MVC oluştur/yayınla → Blazor Server cevapla →
    WASM/BFF tekrar gönder → merkezi rapor → X/Y izolasyonu → sürüm geçmişi.
@@ -157,7 +174,7 @@ kimliği hâlâ gereklidir. CI başarısı üretim kurulumunun tamamlandığı a
 ## Kaynak ve lisans
 
 Form.io.js tabanı: `90732a2192f3cd909574b4bf5292a1bbaa3a0717`; çalışma zamanı `@formio/js 5.7.0`.
-Form.io çalışma zamanı sabitlenmiş npm bağımlılığından alınır; kullanılmayan upstream
+Form.io çalışma zamanı sabitlenmiş dağıtım dosyalarıyla `dotnet/vendor` içinde tutulur; kullanılmayan upstream
 kaynak/test/build kopyası kaldırıldı. Proje kodu `survey-extensions` ve `dotnet` altındadır.
 Orijinal açıklamalar [README.upstream.md](README.upstream.md), MIT bildirimi
 [LICENSE.txt](LICENSE.txt) içindedir. UI nupkg'leri Form.io, Bootstrap ve ikon lisanslarını içerir.
