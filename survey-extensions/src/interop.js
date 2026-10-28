@@ -82,20 +82,6 @@ export function createSurveyInterop(formio) {
   };
 }
 
-let defaultInterop;
-function interop() {
-  if (!globalThis.Formio) throw new Error('Load the pinned Form.io browser bundle before importing the adapter.');
-  return defaultInterop ??= createSurveyInterop(globalThis.Formio);
-}
-
-// Module exports can be invoked directly through Blazor IJSObjectReference.
-export const mountBuilder = (element, schema) => interop().mountBuilder(element, schema);
-export const mountRenderer = (element, schema) => interop().mountRenderer(element, schema);
-export const getSchema = element => interop().getSchema(element);
-export const setAnswers = (element, data) => interop().setAnswers(element, data);
-export const getAnswers = element => interop().getAnswers(element);
-export const dispose = element => interop().dispose(element);
-
 /** Preserve host descriptions while linking Form.io's visible errors to their inputs. */
 function linkFieldErrors(host){
  for(const input of host.querySelectorAll?.('input,textarea,select')??[]){

@@ -1,26 +1,17 @@
-_site
-dist
-lib
-docs
-dump.rdb
-.dccache
+node_modules/
+dist/
 .DS_Store
-.bower.json
-node_modules
-bower_components
-.jekyll-cache
-.idea
-.ruby-version
-.ruby-gemset
-/.vs
+.idea/
+/.vs/
 coverage/
-.nyc_output
-resources/latest.json
-# .NET survey projects
+__pycache__/
+*.pyc
+
+# .NET build outputs
 dotnet/**/bin/
 dotnet/**/obj/
 
-# UI assets are generated from pinned npm dependencies and shared adapter sources.
+# Generated static assets from pinned dependencies and shared sources
 dotnet/SurveyBuilder.*/wwwroot/formio*.js
 dotnet/SurveyBuilder.*/wwwroot/formio*.css
 dotnet/SurveyBuilder.*/wwwroot/bootstrap*.css
@@ -29,4 +20,5 @@ dotnet/SurveyBuilder.*/wwwroot/schema.js
 dotnet/SurveyBuilder.*/wwwroot/interop.js
 dotnet/SurveyBuilder.*/wwwroot/contract.js
 
+/docs/
 /artifacts/

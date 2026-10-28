@@ -157,7 +157,9 @@ kimliği hâlâ gereklidir. CI başarısı üretim kurulumunun tamamlandığı a
 ## Kaynak ve lisans
 
 Form.io.js tabanı: `90732a2192f3cd909574b4bf5292a1bbaa3a0717`; çalışma zamanı `@formio/js 5.7.0`.
-Upstream çekirdeği değiştirilmedi; ek kod `survey-extensions` ve `dotnet` altında tutulur.
+Form.io çalışma zamanı sabitlenmiş npm bağımlılığından alınır; kullanılmayan upstream
+kaynak/test/build kopyası kaldırıldı. Proje kodu `survey-extensions` ve `dotnet` altındadır.
 Orijinal açıklamalar [README.upstream.md](README.upstream.md), MIT bildirimi
 [LICENSE.txt](LICENSE.txt) içindedir. UI nupkg'leri Form.io, Bootstrap ve ikon lisanslarını içerir.
-Yeni özellikler testlerle commit edilir; upstream çekirdeği değiştirilirse onun kontrolleri ayrıca çalıştırılır.
+Yeni özellikler testlerle commit edilir. Önceki upstream kopyası Git geçmişinde korunur.
+Bağımlılık sürümü değiştirilirse şema, renderer, paket ve tarayıcı kontrolleri birlikte çalıştırılır.
