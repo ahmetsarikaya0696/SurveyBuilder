@@ -9,10 +9,6 @@ using SurveyBuilder.Client;
 using var context = new TestContext();
 var transport = new TestTransport();
 context.Services.AddSingleton<ISurveyRespondentClient>(new SurveyClient(new HttpClient(transport) { BaseAddress = new Uri("https://central.invalid/") }, new TokenProvider()));
-context.JSInterop.Mode = JSRuntimeMode.Loose;
-var module = context.JSInterop.SetupModule(_ => true);
-module.Mode = JSRuntimeMode.Loose;
-module.Setup<JsonElement>("answers", _ => true).SetResult(JsonSerializer.SerializeToElement(new { }));
 var id = Guid.NewGuid();
 var callbacks = 0;
 var component = context.RenderComponent<SurveyForm>(p => p.Add(x => x.SurveyId, id).Add(x => x.OnCompleted, _ => callbacks++));
@@ -33,20 +29,52 @@ component.WaitForAssertion(() =>
 });
 Equal(1, callbacks);
 Console.WriteLine("PASS parameter change loads new survey and validation failure allows retry");
+transport.FailSubmission = false;
+transport.Schema = JsonSerializer.SerializeToElement(new
+{
+    display = "form", components = new object[] {
+        new { type = "radio", key = "choice", label = "Seçim", input = true, values = new[] { new { value = "yes", label = "Evet" }, new { value = "no", label = "Hayır" } }, validate = new { required = true } },
+        new { type = "container", key = "group", label = "Grup", input = true, tree = true, components = new object[] {
+            new { type = "textarea", key = "comment", label = "Açıklama", input = true, validate = new { required = true, maxLength = 20 }, conditional = new { show = true, when = "choice", eq = "no" } },
+            new { type = "selectboxes", key = "features", label = "Özellikler", input = true, values = new[] { new { value = "a", label = "A" }, new { value = "b", label = "B" } } }
+        } }
+    }
+});
+component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
+var postsBeforeValidation = transport.Posts;
+component.Find("section > button").Click();
+Equal(postsBeforeValidation, transport.Posts);
+component.Find("input[value=no]").Change("no");
+component.Find("textarea").Input("Koşullu cevap");
+component.Find("input[type=checkbox]").Change(true);
+component.Find("input[value=yes]").Change("yes");
+Equal(0, component.FindAll("textarea").Count);
+component.Find("section > button").Click();
+component.WaitForAssertion(() => Equal(postsBeforeValidation + 1, transport.Posts));
+var submitted = transport.LastAnswers;
+Equal("yes", submitted.GetProperty("choice").GetString());
+Equal(JsonValueKind.Null, submitted.GetProperty("group").GetProperty("comment").ValueKind);
+Equal(true, submitted.GetProperty("group").GetProperty("features").GetProperty("a").GetBoolean());
+Console.WriteLine("PASS native controls enforce required answers, render nested choices and remove hidden comments");
 component.Dispose();
-if (!module.Invocations.Any(x => x.Identifier == "dispose")) throw new Exception("Renderer was not disposed.");
-Console.WriteLine("PASS renderer cleanup is requested on disposal");
+if (context.JSInterop.Invocations.Count != 0) throw new Exception("Native renderer invoked JavaScript.");
+Console.WriteLine("PASS native renderer never invokes JavaScript");
 static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}."); }
 sealed class TokenProvider : ISurveyAccessTokenProvider { public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken) => ValueTask.FromResult("test-token"); }
 sealed class TestTransport : HttpMessageHandler
 {
     public int Posts { get; private set; }
     public bool FailSubmission { get; set; }
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public JsonElement Schema { get; set; } = JsonSerializer.SerializeToElement(new { display = "form", components = Array.Empty<object>() });
+    public JsonElement LastAnswers { get; private set; }
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Method == HttpMethod.Get)
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyVersion(Guid.NewGuid(), 1, "Anket", JsonSerializer.SerializeToElement(new { display = "form", components = Array.Empty<object>() }), SurveyStatus.Published, DateTimeOffset.UtcNow)) });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyVersion(Guid.NewGuid(), 1, "Anket", Schema, SurveyStatus.Published, DateTimeOffset.UtcNow)) };
+        using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        LastAnswers = body.RootElement.GetProperty("answers").Clone();
         Posts++;
-        return Task.FromResult(new HttpResponseMessage(FailSubmission ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyReceipt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow)) });
+        return new HttpResponseMessage(FailSubmission ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyReceipt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow)) };
     }
 }

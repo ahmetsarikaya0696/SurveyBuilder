@@ -88,7 +88,7 @@ paketini yerel veya private feed'den alır. Üretim feed'ine yayınlama henüz y
 dotnet run --project dotnet/Survey.Core.Tests
 dotnet run --project dotnet/Survey.Persistence.Tests
 dotnet run --project dotnet/Survey.Api.Tests
-npm test --prefix survey-extensions
+dotnet run --project dotnet/Survey.Verify
 ```
 
 HTTP testleri TestServer üzerinde gerçek endpoint/authorization/JSON pipeline'ını ve

@@ -1,10 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
- <PropertyGroup><TargetFramework>net8.0</TargetFramework><AddRazorSupportForMvc>true</AddRazorSupportForMvc><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><PackageId>SurveyBuilder.Mvc</PackageId><Version>0.1.0-preview.4</Version><Authors>SurveyBuilder Contributors</Authors><Description>MVC management module for the central SurveyBuilder API.</Description><PackageLicenseExpression>MIT</PackageLicenseExpression><PackageReadmeFile>README.md</PackageReadmeFile></PropertyGroup>
+ <PropertyGroup><TargetFramework>net8.0</TargetFramework><AddRazorSupportForMvc>true</AddRazorSupportForMvc><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><PackageId>SurveyBuilder.Mvc</PackageId><Version>0.2.0-preview.1</Version><Authors>SurveyBuilder Contributors</Authors><Description>MVC management module for the central SurveyBuilder API.</Description><PackageLicenseExpression>MIT</PackageLicenseExpression><PackageReadmeFile>README.md</PackageReadmeFile></PropertyGroup>
  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><ProjectReference Include="../SurveyBuilder.Client/SurveyBuilder.Client.csproj" />
- <_SurveyStaticFile Include="../../survey-extensions/src/*.js" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
  <None Include="README.md" Pack="true" PackagePath="/" />
- <Content Remove="@(_SurveyStaticFile->'%(Link)')" />
- <Content Include="@(_SurveyStaticFile)" />
  </ItemGroup>
- <Import Project="../Survey.StaticAssets.targets" />
+
 </Project>

@@ -1,24 +1,8 @@
-node_modules/
-dist/
-.DS_Store
-.idea/
-/.vs/
-coverage/
-__pycache__/
-*.pyc
-
-# .NET build outputs
+# Build outputs
 dotnet/**/bin/
 dotnet/**/obj/
-
-# Generated static assets from pinned dependencies and shared sources
-dotnet/SurveyBuilder.*/wwwroot/formio*.js
-dotnet/SurveyBuilder.*/wwwroot/formio*.css
-dotnet/SurveyBuilder.*/wwwroot/bootstrap*.css
-dotnet/SurveyBuilder.*/wwwroot/fonts/
-dotnet/SurveyBuilder.*/wwwroot/schema.js
-dotnet/SurveyBuilder.*/wwwroot/interop.js
-dotnet/SurveyBuilder.*/wwwroot/contract.js
-
-/docs/
 /artifacts/
+/.vs/
+.idea/
+.DS_Store
+/docs/

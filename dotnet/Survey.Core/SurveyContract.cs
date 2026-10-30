@@ -2,7 +2,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+#if SURVEY_CLIENT
+namespace SurveyBuilder.Client;
+#else
 namespace Survey.Core;
+#endif
 
 /// <summary>
 /// Validates the deliberately small server contract: text, choices and containers.
@@ -203,7 +207,12 @@ public static partial class SurveyContract
             field.GetProperty("values").EnumerateArray().Any(v => v.GetProperty("value").GetString() == p.Name));
     }
 
-    private static readonly JsonElement EmptyObject = JsonSerializer.SerializeToElement(new { });
+    private static readonly JsonElement EmptyObject = CreateEmptyObject();
+    private static JsonElement CreateEmptyObject()
+    {
+        using var document = JsonDocument.Parse("{}");
+        return document.RootElement.Clone();
+    }
 
     private static void CheckSize(JsonElement json)
     {

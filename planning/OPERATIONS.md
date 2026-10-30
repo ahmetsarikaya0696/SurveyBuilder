@@ -3,8 +3,8 @@
 ## Kurulum ve uyumluluk
 
 Merkezi API .NET 8 + EF Core 8 + SQL Server kullanır. Client, MVC ve Blazor paketleri
-`0.1.0-preview.4` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
-MVC/Blazor Form.io 5.7.0 içerir. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
+`0.2.0-preview.1` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
+MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
 Önce merkezi API'yi güncelleyin, ardından üç paketi birlikte yükseltin. Önceki istemci
 şemaları kabul edilir; yeni koşullu şemaları eski API ile kullanmayın.
 
@@ -24,11 +24,10 @@ MVC/Blazor Form.io 5.7.0 içerir. Paketler tüketiciye EF Core veya SQL bağlant
 ## Doğrulama ve paketleme
 
 ```sh
-npm ci --ignore-scripts --prefix survey-extensions
-python3 scripts/verify-survey.py
+dotnet run --project dotnet/Survey.Verify
 ```
 
-Bu komut JS, domain, veri, HTTP, MVC, Blazor kontrollerini, gerçek HTTP X/Y örneğini,
+Bu komut C# domain, veri, HTTP, MVC, Blazor kontrollerini, gerçek HTTP X/Y örneğini,
 pack ve temiz tüketici derlemelerini çalıştırır. Paketler `artifacts/packages` altındadır.
 `surveybuilder-checks.yml` aynı kontrolleri CI'da ve ek veri testlerini geçici SQL Server
 üzerinde çalıştırmak için tanımlanmıştır. Workflow tanımlanmış olması başarı kanıtı değildir.
@@ -74,6 +73,6 @@ Otomatik retention veya genel kullanıma açık silme endpoint'i bu sürümde bu
 
 ## Henüz dış ortam gerektiren kontroller
 
-SQL Server ve gerçek Chromium CI akışları doğrulandı; çalışma kimlikleri uygulama planındadır.
+SQL Server ve C# HTTP/bUnit akışları CI ile sınanır. Bu sürüm gerçek tarayıcı otomasyonu içermez.
 Hedef kimlik sağlayıcısı ile token akışı, private feed yayını ve üretim kurulumu hâlâ
 gerçek hedef/kimlik bilgileri ve ayrı kanıt gerektirir. Test ortamının başarısı bunların yerine geçmez.

@@ -1,67 +1,30 @@
 name: SurveyBuilder checks
 on:
   pull_request:
-    paths: ['global.json', 'dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+    paths: ['global.json', 'dotnet/**', 'contracts/**', '.github/workflows/surveybuilder-checks.yml']
   push:
     branches: [main]
-    paths: ['global.json', 'dotnet/**', 'survey-extensions/**', 'contracts/**', 'scripts/**', '.github/workflows/surveybuilder-checks.yml']
+    paths: ['global.json', 'dotnet/**', 'contracts/**', '.github/workflows/surveybuilder-checks.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  dotnet-only:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Pack and publish with only the .NET SDK
-        run: |
-          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:8.0 sh -eu -c '
-            ! command -v node
-            ! command -v npm
-            ! command -v python
-            ! command -v python3
-            test ! -d survey-extensions/node_modules
-            cd dotnet/vendor && sha256sum -c SHA256SUMS && cd /src
-            dotnet msbuild dotnet/Survey.Pack.proj -v:minimal
-            for name in PackageConsumer UiPackageConsumer WasmPackageConsumer; do
-              cp -r dotnet/samples/$name /tmp/$name
-              dotnet restore /tmp/$name --source /src/artifacts/packages --source https://api.nuget.org/v3/index.json
-              dotnet publish /tmp/$name --no-restore -p:WasmBuildNative=false -p:UseSharedCompilation=false -o /tmp/published/$name
-            done
-            test -s /tmp/published/UiPackageConsumer/wwwroot/_content/SurveyBuilder.Mvc/formio.full.min.js
-            test -s /tmp/published/WasmPackageConsumer/wwwroot/_content/SurveyBuilder.Blazor/formio.full.min.js
-          '
-      - uses: actions/upload-artifact@v4
-        with:
-          name: survey-dotnet-only-packages
-          path: artifacts/packages/*.nupkg
   test-and-pack:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts --prefix survey-extensions
-      - run: python3 scripts/verify-survey.py
-      - run: npm install --prefix /tmp/survey-browser --ignore-scripts playwright@1.51.1
-      - run: /tmp/survey-browser/node_modules/.bin/playwright install --with-deps chromium
-      - run: node scripts/browser-survey.mjs
-        env:
-          PLAYWRIGHT_MODULE: /tmp/survey-browser/node_modules/playwright/index.mjs
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-failure
-          path: artifacts/browser/
+      - name: Verify using only .NET SDK
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:8.0 sh -eu -c '
+            ! command -v node
+            ! command -v npm
+            ! command -v python3
+            dotnet run --project dotnet/Survey.Verify -- /src
+          '
       - uses: actions/upload-artifact@v4
         with:
-          name: survey-preview-packages
+          name: survey-dotnet-packages
           path: artifacts/packages/*.nupkg
   sql-server:
     runs-on: ubuntu-latest

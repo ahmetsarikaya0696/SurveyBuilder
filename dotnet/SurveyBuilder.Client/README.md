@@ -1,24 +1,11 @@
-# SurveyBuilder.Client (preview)
+# SurveyBuilder.Client
 
-.NET 8 typed HTTP client for a **separately deployed central SurveyBuilder API**.
-No EF Core, database access or application secret is included in this package.
+Central Survey API HTTP/DTO client and same-origin browser BFF transport. No database, Python or Node.js dependency.
 
-```csharp
-services.AddScoped<ISurveyAccessTokenProvider, YourTokenProvider>();
-services.AddSurveyClient(new Uri("https://survey.example.com/"));
-```
+Server: `AddSurveyClient(centralApiUri)` plus a per-user `ISurveyAccessTokenProvider`.
+MVC hosts can use `SurveyBuilder.Mvc`'s configuration-based `AddSurveyIntegration` instead.
+WebAssembly: `AddSurveyBffClient(hostBaseUri)`; never register a secret or central token in the browser.
 
-Implement `ISurveyAccessTokenProvider` using your identity provider. The current token
-must include exactly one `application_id` GUID, the appropriate `permission` claim
-(`survey.manage` or `survey.respond`) and, for responses, exactly one `sub` subject.
-The application must be registered centrally. ApplicationCode is not authentication.
-Do not use a shared service-account subject for individual user responses.
-
-Use `SurveyClient` for lifecycle operations and `GetPublishedAsync` / `SubmitAsync`
-for respondents. Mutations require the latest `Revision`. `SurveyApiException.StatusCode`
-contains HTTP failures (400 validation, 401/403 authorization, 404 inaccessible resource,
-409 conflict). Mutations have no automatic retries. Pass cancellation tokens.
-
-Store tokens/secrets on the server. Cookie-based browser UIs need an authenticated,
-antiforgery-protected host/BFF. Never embed client credentials in WebAssembly.
-All APIs are preview contracts and may change before 1.0.
+Application and subject identity come from the validated central JWT, not request fields.
+Mutations are not automatically retried. SurveyAnswers and the shared C# schema validator
+support native Razor/Blazor rendering, including trimmed WASM.

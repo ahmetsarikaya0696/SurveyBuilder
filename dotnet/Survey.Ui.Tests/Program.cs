@@ -14,8 +14,8 @@ builder.WebHost.UseTestServer();
 builder.WebHost.UseStaticWebAssets();
 builder.Logging.ClearProviders();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
-builder.Services.AddSurveyBuilderMvc();
-builder.Services.AddSingleton<ISurveyAccessTokenProvider, TestTokenProvider>();
+builder.Configuration["Survey:BaseAddress"] = "https://central.invalid/";
+builder.Services.AddSurveyIntegration(builder.Configuration);
 var backend = new CentralStub();
 builder.Services.AddSurveyClient(new Uri("https://central.invalid/")).ConfigurePrimaryHttpMessageHandler(() => backend);
 await using var app = builder.Build();
@@ -24,15 +24,24 @@ app.UseStaticFiles(); app.UseAuthentication(); app.UseAuthorization(); app.MapCo
 app.MapGet("/test-login", async (HttpContext context) =>
 {
     var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "manager"), new Claim(ClaimTypes.Role, "SurveyAdministrator")], CookieAuthenticationDefaults.AuthenticationScheme);
-    await context.SignInAsync(new ClaimsPrincipal(identity));
+    var properties = new AuthenticationProperties();
+    properties.StoreTokens([new() { Name = "access_token", Value = TestTokenProvider.Token }, new() { Name = "expires_at", Value = DateTimeOffset.UtcNow.AddMinutes(context.Request.Query["expired"] == "1" ? -1 : 5).ToString("O") }]);
+    await context.SignInAsync(new ClaimsPrincipal(identity), properties);
     return Results.Ok();
 });
 app.MapGet("/test-platform-login", async (HttpContext context) =>
 {
     var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, "SurveyPlatformAdministrator")], CookieAuthenticationDefaults.AuthenticationScheme);
-    await context.SignInAsync(new ClaimsPrincipal(identity));
+    var properties = new AuthenticationProperties();
+    properties.StoreTokens([new() { Name = "access_token", Value = TestTokenProvider.Token }, new() { Name = "expires_at", Value = DateTimeOffset.UtcNow.AddMinutes(context.Request.Query["expired"] == "1" ? -1 : 5).ToString("O") }]);
+    await context.SignInAsync(new ClaimsPrincipal(identity), properties);
     return Results.Ok();
 });
+app.MapGet("/test-token", async (ISurveyAccessTokenProvider provider) =>
+{
+    try { await provider.GetAccessTokenAsync(default); return Results.Ok(); }
+    catch (InvalidOperationException) { return Results.Unauthorized(); }
+}).RequireAuthorization();
 await app.StartAsync();
 using var http = app.GetTestClient();
 var count = 0;
@@ -51,7 +60,7 @@ await Run("compiled editor view renders without exposing central token", async (
     Equal(HttpStatusCode.OK, response.StatusCode);
     var html = await response.Content.ReadAsStringAsync();
     if (html.Contains(TestTokenProvider.Token) || !html.Contains("survey-editor")) throw new Exception("Unsafe or missing editor.");
-    antiforgery = WebUtility.HtmlDecode(Regex.Match(html, "id=\"csrf\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
+    antiforgery = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
     if (antiforgery.Length == 0) throw new Exception("Antiforgery token was not rendered.");
     cookies.AddRange(response.Headers.GetValues("Set-Cookie").Select(x => x.Split(';')[0]));
     http.DefaultRequestHeaders.Remove("Cookie"); http.DefaultRequestHeaders.Add("Cookie", string.Join("; ", cookies));
@@ -71,10 +80,22 @@ await Run("valid antiforgery delegates using server-side bearer token", async ()
     Equal(HttpStatusCode.OK, response.StatusCode);
     Equal(1, backend.Writes);
 });
-await Run("both UI modules serve packaged static assets", async () =>
+await Run("native editor has no script dependency and accepts HTML form posts", async () =>
 {
-    foreach (var path in new[] { "SurveyBuilder.Mvc/editor.js", "SurveyBuilder.Mvc/formio.full.min.js", "SurveyBuilder.Mvc/contract.js", "SurveyBuilder.Blazor/loader.js", "SurveyBuilder.Blazor/formio.full.min.css" })
-        Equal(HttpStatusCode.OK, (await http.GetAsync("/_content/" + path)).StatusCode);
+    var response = await http.GetAsync("/survey-builder/edit");
+    var html = await response.Content.ReadAsStringAsync();
+    if (html.Contains("<script") || html.Contains("formio")) throw new Exception("Editor still depends on JavaScript.");
+    var fields = new Dictionary<string,string> { ["__RequestVerificationToken"] = antiforgery, ["Title"] = "Native", ["command"] = "template" };
+    response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields));
+    Equal(HttpStatusCode.OK, response.StatusCode);
+    html = await response.Content.ReadAsStringAsync();
+    if (!html.Contains("Fields[1].When") || !html.Contains("service")) throw new Exception("C# template missing.");
+    fields["command"] = "save";
+    fields["Fields[0].Key"] = "name"; fields["Fields[0].Label"] = "Ad"; fields["Fields[0].Type"] = "textfield";
+    response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields));
+    Equal(HttpStatusCode.Redirect, response.StatusCode);
+    fields.Remove("__RequestVerificationToken");
+    Equal(HttpStatusCode.BadRequest, (await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields))).StatusCode);
 });
 await Run("report renders untrusted answers as text and exports through server token", async () =>
 {
@@ -115,7 +136,25 @@ await Run("platform console renders application, survey, version and response se
         route += "/" + Guid.NewGuid();
     }
 });
-Console.WriteLine($"Passed {count} MVC/static-asset tests.");
+await Run("configured ticket provider refuses expired access tokens", async () =>
+{
+    var expired = await http.GetAsync("/test-login?expired=1");
+    http.DefaultRequestHeaders.Remove("Cookie");
+    http.DefaultRequestHeaders.Add("Cookie", string.Join("; ", expired.Headers.GetValues("Set-Cookie").Select(x => x.Split(';')[0])));
+    Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/test-token")).StatusCode);
+});
+await Run("editor round-trips the supported nested contract and rejects invalid conditions", () =>
+{
+    using var fixture = JsonDocument.Parse(File.ReadAllText("contracts/choice-comment.schema.json"));
+    var original = new SurveyDetails(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [new SurveyVersion(Guid.NewGuid(), 1, "Uyum", fixture.RootElement, SurveyStatus.Draft, null)]);
+    var editor = SurveyBuilder.Mvc.Models.SurveyEditor.From(original);
+    var roundTrip = editor.Schema();
+    SurveyContract.ValidateAnswers(roundTrip, JsonSerializer.SerializeToElement(new { service = new { selection = "yes", comment = "Good" }, features = new { selection = new { speed = true } } }));
+    editor.Fields[1].When = "missing"; editor.Fields[1].EqualsValue = "yes";
+    try { editor.Schema(); throw new Exception("Invalid condition accepted."); } catch (ArgumentException) { }
+    return Task.CompletedTask;
+});
+Console.WriteLine($"Passed {count} native MVC/integration tests.");
 await app.StopAsync();
 async Task Run(string name, Func<Task> action) { await action(); count++; Console.WriteLine($"PASS {name}"); }
 static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}."); }

@@ -1,25 +1,56 @@
-@using System.Text.Json
-@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
-@model SurveyBuilder.Client.SurveyDetails
-@{ Layout = null; var version = Model?.Versions.Last(); var tokens = Antiforgery.GetAndStoreTokens(Context); }
+@using SurveyBuilder.Client
+@model SurveyBuilder.Mvc.Models.SurveyEditor
+@{ Layout = null; }
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket düzenleme</title>
-<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap.min.css")">
-<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/bootstrap-icons.min.css")">
-<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.css")"><style>button,select,input:not([type=radio]):not([type=checkbox]){min-height:44px}input,select{max-width:100%}.survey-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0}button:focus-visible,a:focus-visible{outline:3px solid #005fcc;outline-offset:3px}#title{display:block;width:100%;margin-bottom:1rem}#message{overflow-wrap:anywhere}</style></head>
-<body><main class="container py-4" id="survey-editor" data-base="@Url.Content("~/survey-builder/")" data-state="@(version?.Status.ToString() ?? "Draft")">
-<h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
-<label for="title">Anket başlığı</label><input id="title" maxlength="200" value="@version?.Title">
-<input id="csrf" type="hidden" value="@tokens.RequestToken">
-<textarea id="initial" hidden>@(Model is null ? "null" : JsonSerializer.Serialize(Model, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</textarea>
-@if (Model is not null) { <ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{item.Id}")">Sürüm @item.Number sonuçları</a></li> }</ul> }
-<label for="template">Hazır şablon</label><select id="template"><option value="">Şablon seçin</option></select><button type="button" id="apply-template">Şablonu uygula (taslağı değiştirir)</button>
-<div class="survey-tools" aria-label="Klavye ile soru yönetimi">
-<label for="question-type">Yeni soru türü</label><select id="question-type"><option value="textfield">Kısa metin</option><option value="textarea">Uzun metin</option><option value="radio">Tek seçim</option><option value="selectboxes">Çoklu seçim</option></select><button id="add-question" type="button">Soru ekle</button>
-<label for="question-picker">Düzenlenecek soru</label><select id="question-picker"></select><button id="edit-question" type="button">Seçili soruyu düzenle</button>
-</div>
-<div id="builder" role="region" aria-label="Anket tasarımcısı"></div>
-<button id="save" type="button">Taslağı kaydet</button><button id="publish" type="button">Kaydet ve yayınla</button>
-<button id="revision" type="button">Yeni sürüm oluştur</button><button id="close" type="button">Anketi kapat</button>
-<button id="preview" type="button">Önizle</button><p id="message" role="status" aria-live="polite"></p><div id="preview-host"></div>
-</main><script src="@Url.Content("~/_content/SurveyBuilder.Mvc/formio.full.min.js")"></script>
-<script type="module" src="@Url.Content("~/_content/SurveyBuilder.Mvc/editor.js")"></script></body></html>
+<style>body{font:1rem system-ui;max-width:64rem;margin:auto;padding:1rem}input,select,textarea,button{font:inherit;max-width:100%;min-height:2.5rem}label{display:block;margin:.5rem 0}fieldset{margin:1rem 0;padding:1rem}textarea{width:95%}button{margin:.3rem}button:focus-visible,a:focus-visible{outline:3px solid #005fcc} .error{color:#a00}</style></head>
+<body><main id="survey-editor"><h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
+@if (Model.Id.HasValue) { <a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{Model.VersionId}")">Bu sürümün sonuçları</a> }
+<ul>@foreach (var version in Model.History) { <li><a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{version.Id}")">Sürüm @version.Number sonuçları (@version.Status)</a></li> }</ul>
+<p role="status">@Model.Message</p>
+@foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p role="alert" class="error">@error.ErrorMessage</p> }
+<form method="post" action="@Url.Content("~/survey-builder/editor")">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Id" value="@Model.Id"><input type="hidden" name="VersionId" value="@Model.VersionId"><input type="hidden" name="Revision" value="@Model.Revision">
+<label>Başlık <input name="Title" value="@Model.Title" maxlength="200" required></label>
+<p>Sabit anahtarlar cevaplarla eşleşir. Grup içindeki alanlar için üst grubun tam yolunu kullanın. Koşul yalnızca önceki koşulsuz seçim sorusuna bağlanabilir.</p>
+@for (var i = 0; i < Model.Fields.Count; i++)
+{
+    var f = Model.Fields[i]; var n = $"Fields[{i}]";
+    <fieldset><legend>@(i+1). @f.Label</legend>
+    <label>Tür <select name="@(n).Type">
+    @foreach (var type in new[] { "textfield", "textarea", "radio", "selectboxes", "container" }) { <option value="@type" selected="@(type == f.Type)">@(type switch { "textfield" => "Kısa metin", "textarea" => "Uzun metin", "radio" => "Tek seçim", "selectboxes" => "Çoklu seçim", _ => "Grup" })</option> }
+    </select></label>
+    <label>Sabit anahtar <input name="@(n).Key" value="@f.Key" required maxlength="100"></label>
+    <label>Etiket <input name="@(n).Label" value="@f.Label" required maxlength="2000"></label>
+    <label>Üst grup yolu (ana seviye için boş) <input name="@(n).Parent" value="@f.Parent"></label>
+    <label><input type="checkbox" name="@(n).Required" value="true" checked="@f.Required"> Zorunlu</label>
+    <input type="hidden" name="@(n).Required" value="false">
+    <input type="hidden" name="@(n).HideLabel" value="@f.HideLabel.ToString().ToLowerInvariant()">
+    <label>Seçenekler (her satır değer|Etiket) <textarea name="@(n).Choices" rows="3">@f.Choices</textarea></label>
+    <label>En az karakter <input type="number" name="@(n).MinLength" value="@f.MinLength" min="0" max="10000"></label>
+    <label>En çok karakter <input type="number" name="@(n).MaxLength" value="@f.MaxLength" min="0" max="10000"></label>
+    <label>Metin satırı <input type="number" name="@(n).Rows" value="@f.Rows" min="1" max="20"></label>
+    <label>Görünürlük: kaynak soru yolu <input name="@(n).When" value="@f.When"></label>
+    <label>Görünürlük: seçilen değer <input name="@(n).EqualsValue" value="@f.EqualsValue"></label>
+    <button name="command" value="up:@i" formnovalidate>Yukarı</button><button name="command" value="down:@i" formnovalidate>Aşağı</button>
+    <button name="command" value="remove:@i" formnovalidate>Alanı ve alt alanlarını kaldır</button>
+    </fieldset>
+}
+<button name="command" value="add" formnovalidate>Soru ekle</button>
+<button name="command" value="template" formnovalidate>Hizmet şablonu ile değiştir</button>
+<button name="command" value="preview">Önizle</button>
+<button name="command" value="save">Taslağı kaydet</button><button name="command" value="publish">Kaydet ve yayınla</button>
+@if (Model.Id.HasValue) { <button name="command" value="revision" formnovalidate>Yeni sürüm oluştur</button><button name="command" value="close" formnovalidate>Anketi kapat</button> }
+</form>
+@if (Model.Preview)
+{
+<section aria-label="Önizleme"><h2>@Model.Title</h2><p>Salt okunur önizleme. Koşullu alanlar, görünme koşullarıyla gösterilir.</p>
+@foreach (var f in Model.Fields.Where(f => f.Type != "container")) {
+<fieldset disabled><legend>@f.Label @(f.Required ? "(zorunlu)" : "")</legend>
+@if (!string.IsNullOrEmpty(f.When)) { <p>Yalnızca @f.When = @f.EqualsValue olduğunda görünür.</p> }
+@if (f.Type is "radio" or "selectboxes") { @foreach (var choice in (f.Choices ?? "").Split('\n')) { <label><input type="@(f.Type == "radio" ? "radio" : "checkbox")">@choice.Split('|').Last()</label> } }
+else if (f.Type == "textarea") { <textarea aria-label="@f.Label"></textarea> } else { <input aria-label="@f.Label"> }
+</fieldset> }
+</section>
+}
+</main></body></html>

@@ -1,100 +1,67 @@
-@using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
-@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components
 @using SurveyBuilder.Client
-@using System.Text.Json
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@implements IDisposable
 @inject ISurveyRespondentClient Client
-@inject NavigationManager Navigation
 
 <section aria-label="Anket cevaplama" aria-busy="@busy">
-    @if (version is not null) { <h2>@version.Title</h2> }
-    <div @ref="host"></div>
-    <button type="button" disabled="@(busy || version is null || completed || loadedId != SurveyId)" @onclick="SubmitAsync">Gönder</button>
-    @if (loadFailed) { <button type="button" @onclick="Retry">Tekrar yükle</button> }
+    @if (version is not null && answers is not null)
+    {
+        <h2>@version.Title</h2>
+        <fieldset disabled="@(busy || completed)">
+            <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="instanceId" Changed="OnChanged" />
+        </fieldset>
+    }
+    <button type="button" disabled="@(busy || version is null || completed)" @onclick="SubmitAsync">Gönder</button>
+    @if (loadFailed) { <button type="button" @onclick="LoadAsync">Tekrar yükle</button> }
     <p role="status" aria-live="polite">@message</p>
 </section>
-
 @code {
-    /// <summary>Identity of the survey in the current authenticated application.</summary>
+    /// <summary>Survey in the authenticated application's scope.</summary>
     [Parameter, EditorRequired] public Guid SurveyId { get; set; }
-    /// <summary>Runs once after this component receives a successful submission receipt.</summary>
+    /// <summary>Raised after successful submission.</summary>
     [Parameter] public EventCallback<SurveyReceipt> OnCompleted { get; set; }
-
-    private ElementReference host;
-    private IJSObjectReference? module;
+    private readonly string instanceId = "survey-" + Guid.NewGuid().ToString("N");
     private SurveyVersion? version;
-    private readonly CancellationTokenSource lifetime = new();
+    private SurveyAnswers? answers;
+    private CancellationTokenSource? operation;
     private Guid? loadedId;
     private bool busy, completed, disposed, loadFailed;
     private string message = "Anket yükleniyor…";
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId) await LoadAsync(); }
+    private async Task LoadAsync()
     {
-        if (disposed || busy || loadedId == SurveyId) return;
-        var requestedId = SurveyId;
-        loadedId = requestedId;
-        busy = true; completed = false; loadFailed = false; version = null;
-        message = "Anket yükleniyor…";
+        operation?.Cancel(); operation?.Dispose(); operation = new();
+        var current = operation; var requested = SurveyId; loadedId = requested;
+        busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
         try
         {
-            var published = await Client.GetPublishedAsync(requestedId, lifetime.Token);
-            if (disposed || requestedId != SurveyId) return;
-            if (module is null)
-            {
-                var imported = await JS.InvokeAsync<IJSObjectReference>("import",
-                    Navigation.ToAbsoluteUri("_content/SurveyBuilder.Blazor/loader.js").AbsoluteUri);
-                if (disposed) { await imported.DisposeAsync(); return; }
-                module = imported;
-            }
-            await module.InvokeVoidAsync("dispose", host);
-            await module.InvokeVoidAsync("mount", host, published.Schema);
-            if (requestedId == SurveyId) { version = published; message = ""; }
+            var result = await Client.GetPublishedAsync(requested, current.Token);
+            if (disposed || current != operation) return;
+            answers = new(result.Schema); version = result; message = "";
         }
-        catch (OperationCanceledException) when (disposed) { }
-        catch (JSDisconnectedException) { message = "Bağlantı kesildi. Sayfayı yeniden yükleyin."; loadFailed = true; }
-        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException or JsonException)
-        { message = "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."; loadFailed = true; }
-        finally { busy = false; if (!disposed) StateHasChanged(); }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
+        { if (current == operation) { message = "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."; loadFailed = true; } }
+        finally { if (current == operation) busy = false; }
     }
-
-    private void Retry() { loadedId = null; loadFailed = false; }
-
+    private void OnChanged() { message = ""; }
     private async Task SubmitAsync()
     {
-        if (busy || completed || disposed || module is null || version is null || loadedId != SurveyId) return;
-        busy = true;
+        if (busy || completed || disposed || version is null || answers is null) return;
+        var current = operation!; var id = SurveyId; busy = true;
         SurveyReceipt? receipt = null;
-        var submittedSurvey = SurveyId;
-        var submittedVersion = version.Id;
         try
         {
-            var answers = await module.InvokeAsync<JsonElement>("answers", lifetime.Token, host);
-            if (SurveyId != submittedSurvey) return;
-            receipt = await Client.SubmitAsync(submittedSurvey, submittedVersion, answers, lifetime.Token);
-            if (SurveyId == submittedSurvey) { completed = true; message = "Cevabınız kaydedildi."; }
+            answers.Validate();
+            receipt = await Client.SubmitAsync(id, version.Id, answers.ToJson(), current.Token);
+            if (current == operation) { completed = true; message = "Cevabınız kaydedildi."; }
         }
-        catch (OperationCanceledException) when (disposed) { }
-        catch (SurveyApiException error)
-        { message = error.StatusCode == System.Net.HttpStatusCode.BadRequest ? "Zorunlu alanları ve cevaplarınızı kontrol edin." : "Cevap kaydedilemedi. Aynı cevapla tekrar deneyebilir veya güncel anketi açabilirsiniz."; }
-        catch (Exception error) when (error is HttpRequestException or JSException or InvalidOperationException or JsonException)
-        { message = "Gönderim tamamlanamadı. Bağlantınızı kontrol ederek tekrar deneyin."; }
-        finally { busy = false; }
-        if (receipt is not null && !disposed && SurveyId == submittedSurvey) await OnCompleted.InvokeAsync(receipt);
+        catch (ArgumentException e) { if (current == operation) message = "Cevaplarınızı kontrol edin: " + e.Message; }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (HttpRequestException) { if (current == operation) message = "Cevap kaydedilemedi. Zorunlu alanları, bağlantıyı ve güncel sürümü kontrol edin."; }
+        finally { if (current == operation) busy = false; }
+        if (receipt is not null && !disposed && current == operation) await OnCompleted.InvokeAsync(receipt);
     }
-
-    /// <summary>Cancels pending HTTP work and releases the component-owned renderer.</summary>
-    public async ValueTask DisposeAsync()
-    {
-        disposed = true; lifetime.Cancel();
-        if (module is not null)
-        {
-            try { await module.InvokeVoidAsync("dispose", host); }
-            catch (Exception error) when (error is JSDisconnectedException or JSException or TaskCanceledException) { }
-            try { await module.DisposeAsync(); }
-            catch (JSDisconnectedException) { }
-        }
-        lifetime.Dispose();
-    }
+    public void Dispose() { disposed = true; operation?.Cancel(); operation?.Dispose(); }
 }

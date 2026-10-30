@@ -1,0 +1,64 @@
+@using Microsoft.AspNetCore.Components.Web
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components
+
+@foreach (var field in Fields.EnumerateArray())
+{
+    var path = Prefix + field.GetProperty("key").GetString();
+    var id = InstanceId + "-" + path.Replace('.', '-');
+    var type = field.GetProperty("type").GetString();
+    var label = field.GetProperty("label").GetString();
+    if (type == "container")
+    {
+        <fieldset><legend>@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="InstanceId" /></fieldset>
+    }
+    else if (Answers.Visible(field))
+    {
+        var required = field.TryGetProperty("validate", out var rules) && rules.TryGetProperty("required", out var req) && req.GetBoolean();
+        <div class="survey-question" @key="path">
+        @if (type is "radio" or "selectboxes")
+        {
+            <fieldset><legend>@label @(required ? "(zorunlu)" : "")</legend>
+            @foreach (var choice in field.GetProperty("values").EnumerateArray())
+            {
+                var value = choice.GetProperty("value").GetString()!;
+                var choiceId = id + "-" + value;
+                <label for="@choiceId">
+                @if (type == "radio")
+                {
+                    <input id="@choiceId" type="radio" name="@id" value="@value" checked="@(Answers.Text(path) == value)" @onchange="() => TextChanged(path, value)" />
+                }
+                else
+                {
+                    <input id="@choiceId" type="checkbox" checked="@Answers.Selected(path, value)" @onchange="e => ChoiceChanged(path, value, e.Value is true)" />
+                }
+                @choice.GetProperty("label").GetString()</label>
+            }
+            @if (!required && type == "radio") { <button type="button" @onclick="() => TextChanged(path, string.Empty)">Seçimi temizle</button> }
+            </fieldset>
+        }
+        else
+        {
+            var max = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("maxLength", out var limit) ? limit.GetInt32() : 10000;
+            <label for="@id">@label @(required ? "(zorunlu)" : "")</label>
+            @if (type == "textarea")
+            {
+                <textarea id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@required" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
+            }
+            else
+            {
+                <input id="@id" type="text" maxlength="@max" aria-required="@required" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+            }
+        }
+        </div>
+    }
+}
+@code {
+    [Parameter, EditorRequired] public JsonElement Fields { get; set; }
+    [Parameter, EditorRequired] public SurveyBuilder.Client.SurveyAnswers Answers { get; set; } = default!;
+    [Parameter] public string Prefix { get; set; } = "";
+    [Parameter] public string InstanceId { get; set; } = "survey";
+    [Parameter] public EventCallback Changed { get; set; }
+    private async Task TextChanged(string path, string value) { Answers.SetText(path, value); await Changed.InvokeAsync(); }
+    private async Task ChoiceChanged(string path, string value, bool selected) { Answers.SetChoice(path, value, selected); await Changed.InvokeAsync(); }
+}

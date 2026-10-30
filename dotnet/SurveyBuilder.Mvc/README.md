@@ -1,24 +1,15 @@
-# SurveyBuilder.Mvc (preview)
+# SurveyBuilder.Mvc
 
-Add the central client and host token provider, then call `services.AddSurveyBuilderMvc()`.
-Enable static files, authentication, authorization and `app.MapControllers()` in the host.
-The compiled management views are served under `/survey-builder`.
+Native Razor survey editor and reporting module. No Form.io, JavaScript, Python, Node.js or asset copying.
 
-The default `SurveyBuilderAdmin` policy requires the authenticated `SurveyAdministrator` role.
-Replace this named policy after registration if your host uses another authorization rule.
-Cookie mutations require antiforgery. The central API token stays in the server-side token provider;
-no identity-provider secrets are sent to the browser. Use a per-user management token.
+Set `Survey:BaseAddress` to the central HTTPS API and `Survey:AuthenticationScheme` to the host's authentication scheme.
+Call `services.AddSurveyIntegration(configuration)`, enable authentication/authorization/antiforgery and map controllers.
+The default token provider reads the authenticated ticket's `access_token` and `expires_at`; the host must obtain and refresh a delegated central-API token.
+For custom token acquisition or Blazor Server use `AddSurveyIntegration<YourTokenProvider>(configuration)` with a user-scoped `ISurveyAccessTokenProvider`.
 
-Form.io 5.7.0 and adapter JS/CSS are included as static web assets. Consumers do not need npm,
-Python, Node.js, a CDN, or manual asset copying. Building and packing from source
-also requires only the .NET SDK: `dotnet msbuild dotnet/Survey.Pack.proj`. Original MIT notice is included in the nupkg.
+Routes: `/survey-builder`, `/survey-platform`, `/survey-response` (cookie + antiforgery BFF).
+Policies: `SurveyBuilderAdmin` requires `SurveyAdministrator`; `SurveyBuilderPlatform` requires `SurveyPlatformAdministrator`.
+Central API permissions are independently enforced. Platform access must not be granted to normal application administrators.
 
-The supported question editor is Turkish and limited to the central schema contract.
-Keyboard controls add/open questions without dragging. Renderer errors are associated
-with labeled inputs. Chromium exercises keyboard and mobile scenarios; this is not a
-claim of complete WCAG certification for every host theme or upstream component.
-
-The read-only central console is at `/survey-platform`. Its separate
-`SurveyBuilderPlatform` policy requires `SurveyPlatformAdministrator`; its server token
-must have `survey.platform`. It provides paged application/survey selection, versions and
-response reports. Never give this token to a normal application administrator.
+The HTML editor supports questions, options, containers, conditional fields, templates, ordering and lifecycle actions through native form posts.
+Preview is read-only; conditional visibility is exercised by the native Blazor respondent component.

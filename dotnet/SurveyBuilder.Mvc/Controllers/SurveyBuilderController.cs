@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SurveyBuilder.Mvc.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SurveyBuilder.Client;
@@ -20,7 +21,57 @@ public sealed class SurveyBuilderController(SurveyClient client) : Controller
     public async Task<IActionResult> Edit(Guid? id, CancellationToken cancellationToken)
     {
         SurveyDetails? survey = id.HasValue ? await client.GetAsync(id.Value, cancellationToken) : null;
-        return View("~/Views/SurveyBuilder/Edit.cshtml", survey);
+        return View("~/Views/SurveyBuilder/Edit.cshtml", SurveyEditor.From(survey));
+    }
+
+    [HttpPost("editor")]
+    [RequestSizeLimit(524288)]
+    [RequestFormLimits(ValueCountLimit = 4096)]
+    public async Task<IActionResult> Editor([FromForm] SurveyEditor model, string command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (model.Fields.Count > 200) throw new ArgumentException("En fazla 200 alan olabilir.");
+            if (string.IsNullOrEmpty(command)) return BadRequest();
+            if (command == "add")
+            {
+                var key = "question" + Guid.NewGuid().ToString("N")[..8];
+                model.Fields.Add(new() { Key = key }); ModelState.Clear();
+            }
+            else if (command == "template") { model.ApplyTemplate(); ModelState.Clear(); }
+            else if (command.StartsWith("remove:") || command.StartsWith("up:") || command.StartsWith("down:"))
+            {
+                if (!int.TryParse(command.Split(':')[1], out var index) || index < 0 || index >= model.Fields.Count) return BadRequest();
+                if (command.StartsWith("remove:")) model.Remove(index);
+                else { var target = index + (command.StartsWith("up:") ? -1 : 1); if (target >= 0 && target < model.Fields.Count) (model.Fields[index], model.Fields[target]) = (model.Fields[target], model.Fields[index]); }
+                ModelState.Clear();
+            }
+            else if (command is "revision" or "close")
+            {
+                if (!model.Id.HasValue) return BadRequest();
+                var result = command == "revision" ? await client.StartRevisionAsync(model.Id.Value, model.Revision, cancellationToken)
+                    : await client.CloseAsync(model.Id.Value, model.VersionId, model.Revision, cancellationToken);
+                return RedirectToAction(nameof(Edit), new { id = result.Id });
+            }
+            else if (command is "save" or "publish" or "preview")
+            {
+                if (!ModelState.IsValid) return View("~/Views/SurveyBuilder/Edit.cshtml", model);
+                var schema = model.Schema();
+                if (command == "preview") model.Preview = true;
+                else
+                {
+                    var saved = model.Id.HasValue ? await client.EditAsync(model.Id.Value, model.VersionId, model.Revision, model.Title, schema, cancellationToken)
+                        : await client.CreateAsync(model.Title, schema, cancellationToken);
+                    model.Id = saved.Id; model.VersionId = saved.Versions.Last().Id; model.Revision = saved.Revision;
+                    if (command == "publish") await client.PublishAsync(saved.Id, model.VersionId, saved.Revision, cancellationToken);
+                    return RedirectToAction(nameof(Edit), new { id = saved.Id });
+                }
+            }
+            else return BadRequest();
+        }
+        catch (ArgumentException error) { ModelState.AddModelError("", error.Message); }
+        catch (HttpRequestException) { ModelState.AddModelError("", "İşlem tamamlanamadı. Yetkiyi, bağlantıyı ve güncel sürümü kontrol edin. Girdiğiniz alanlar korunuyor."); }
+        return View("~/Views/SurveyBuilder/Edit.cshtml", model);
     }
 
     [HttpGet("report/{id:guid}/{versionId:guid}")]

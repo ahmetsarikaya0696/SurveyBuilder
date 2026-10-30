@@ -60,7 +60,8 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     builder.Services.AddSurveyBuilderMvc();
     builder.Services.AddRazorComponents().AddInteractiveServerComponents();
     builder.Services.AddSingleton<ISurveyAccessTokenProvider>(new SampleTokenProvider(applicationId, signingKey));
-    builder.Services.AddSurveyClient(new Uri("http://127.0.0.1:5090/"));
+    builder.Configuration["Survey:BaseAddress"] = "http://127.0.0.1:5090/";
+    builder.Services.AddSurveyIntegration(builder.Configuration);
     var app = builder.Build();
     var wasmRoot = Environment.GetEnvironmentVariable("WASM_SAMPLE_ROOT");
     if (!string.IsNullOrWhiteSpace(wasmRoot))

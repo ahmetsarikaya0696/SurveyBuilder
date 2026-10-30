@@ -56,7 +56,7 @@ Run("schema outlives caller document and snapshots cannot mutate aggregate", () 
     snapshots[0] = snapshots[0] with { Title = "Changed" };
     Equal("Original", survey.Versions[0].Title);
 });
-Run("JavaScript generated schema and both choice answer modes pass", () =>
+Run("legacy schema and both choice answer modes pass", () =>
 {
     SurveyContract.ValidateSchema(ContractSchema());
     SurveyContract.ValidateAnswers(ContractSchema(), ValidAnswers());
