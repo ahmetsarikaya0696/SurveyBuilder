@@ -70,6 +70,8 @@ public sealed class SurveyBuilderController(SurveyClient client) : Controller
             else return BadRequest();
         }
         catch (ArgumentException error) { ModelState.AddModelError("", error.Message); }
+        catch (SurveyApiException e) when (e.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
+        { ModelState.AddModelError("", "Anket yayımlanamadı. Taslağın kurallarını güncel şemayla validasyon editöründe derleyip düzeltin."); }
         catch (HttpRequestException) { ModelState.AddModelError("", "İşlem tamamlanamadı. Yetkiyi, bağlantıyı ve güncel sürümü kontrol edin. Girdiğiniz alanlar korunuyor."); }
         return View("~/Views/SurveyBuilder/Edit.cshtml", model);
     }

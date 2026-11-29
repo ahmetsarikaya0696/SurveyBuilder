@@ -29,6 +29,8 @@ builder.Services.AddDbContextFactory<SurveyDbContext>(o =>
 });
 // Test-only scheme: production host exclusively uses JWT bearer validation.
 builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", _ => { });
+var fixture = Environment.GetEnvironmentVariable("SURVEY_TEST_RULE_CONTAINER") == "1" ? null : new FixtureRuleRunner();
+if (fixture is not null) builder.Services.AddSingleton<Survey.Core.IRuleRunner>(fixture);
 builder.Services.AddSurveyApi();
 await using var app = builder.Build();
 app.UseAuthentication(); app.UseAuthorization(); app.UseMiddleware<SurveyHttpBoundary>(); app.MapSurveyApi();
@@ -158,6 +160,8 @@ try
         using var list = Request(HttpMethod.Get, "/api/platform/applications/", "platform");
         Equal(HttpStatusCode.OK, (await http.SendAsync(list)).StatusCode);
     });
+    await Run("C# rule authoring, Roslyn positions, tenant isolation, preview, publication and enforced submissions",
+        () => RuleWorkflowChecks.VerifyAsync(client, token, http, Schema(), fixture));
     await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
     {
         var live = await http.GetAsync("/health/live");
@@ -207,7 +211,7 @@ sealed class TestAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> opt
         else
         {
             var parts = token.Split('.');
-            if (parts.Length != 2 || !Applications.TryGetValue(parts[0], out var app) || parts[1] is not ("manage" or "respond"))
+            if (parts.Length != 2 || !Applications.TryGetValue(parts[0], out var app) || parts[1] is not ("manage" or "respond" or "rules"))
                 return Task.FromResult(AuthenticateResult.NoResult());
             claims.AddRange([new("application_id", app.ToString()), new("permission", "survey." + parts[1]), new("sub", "123")]);
         }

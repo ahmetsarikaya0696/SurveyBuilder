@@ -1,4 +1,5 @@
 @using SurveyBuilder.Client
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Policies
 @model SurveyBuilder.Mvc.Models.SurveyEditor
 @{ Layout = null; }
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket düzenleme</title>
@@ -6,6 +7,15 @@
 <body><main id="survey-editor"><h1>Anket düzenleme</h1><a href="@Url.Content("~/survey-builder")">Listeye dön</a>
 @if (Model.Id.HasValue) { <a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{Model.VersionId}")">Bu sürümün sonuçları</a> }
 <ul>@foreach (var version in Model.History) { <li><a href="@Url.Content($"~/survey-builder/report/{Model.Id}/{version.Id}")">Sürüm @version.Number sonuçları (@version.Status)</a></li> }</ul>
+@if (Model.Id.HasValue && (await Policies.AuthorizeAsync(User, null, "SurveyRuleDeveloper")).Succeeded)
+{
+    <nav aria-label="Geliştirici araçları">
+    @foreach (var version in Model.History)
+    {
+        <a href="@Url.Content($"~/survey-builder/{Model.Id}/versions/{version.Id}/rules")">Sürüm @version.Number · Validasyon editörü</a>
+    }
+    </nav>
+}
 <p role="status">@Model.Message</p>
 @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p role="alert" class="error">@error.ErrorMessage</p> }
 <form method="post" action="@Url.Content("~/survey-builder/editor")">

@@ -26,7 +26,7 @@ public sealed class SurveyBffClient(HttpClient http) : ISurveyRespondentClient
         using (request)
         using (var response = await http.SendAsync(request, ct))
         {
-            if (!response.IsSuccessStatusCode) throw new SurveyApiException(response.StatusCode);
+            if (!response.IsSuccessStatusCode) await AnswerProblem.ThrowAsync(response, ct);
             return await response.Content.ReadFromJsonAsync(jsonType, cancellationToken: ct)
                 ?? throw new InvalidOperationException("Host returned an empty response.");
         }

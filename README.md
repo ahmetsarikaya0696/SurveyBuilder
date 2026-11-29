@@ -1,7 +1,7 @@
 # SurveyBuilder — C# / Razor / Blazor
 
 Merkezi API ve SQL Server üzerinde uygulama kapsamlı anket tasarlama, yayınlama,
-cevaplama ve raporlama. NuGet sürümü: **0.2.0-preview.1**.
+cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.1**.
 
 **Python, Node.js, npm, Form.io ve özel JavaScript kodu yoktur.** Paket üretimi ve
 bütün testler .NET SDK ile çalışır. MVC tasarımcısı normal HTML form gönderimleriyle
@@ -14,7 +14,7 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 | Paket | İşlev |
 |---|---|
 | SurveyBuilder.Client | Merkezi HTTP istemcisi, DTO, C# sözleşme/cevap doğrulama, WASM BFF istemcisi |
-| SurveyBuilder.Mvc | Razor anket tasarımcısı, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
+| SurveyBuilder.Mvc | Razor anket tasarımcısı, C# validasyon editörü, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
 | SurveyBuilder.Blazor | Metin, seçim, koşul ve grup alanlarını C# ile çizen SurveyForm |
 
 .NET 8 ve üzerindeki uyumlu host'larda kullanılabilir. Kaynaktan üretim SDK'sı
@@ -22,8 +22,8 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 
 ```sh
 dotnet msbuild dotnet/Survey.Pack.proj
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.2.0-preview.1 --source ./artifacts/packages
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.2.0-preview.1 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.1 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.1 --source ./artifacts/packages
 ```
 
 Paketler `artifacts/packages` dizininde oluşur. Normal .NET/NuGet bağımlılıkları restore edilir;
@@ -58,6 +58,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 app.MapControllers();
+app.MapBlazorHub(); // MVC host'ta validasyon editörünün canlı bağlantısı
 app.Run();
 ```
 
@@ -82,6 +83,49 @@ kayıt ve bileşen akışını çalışır halde gösterir; üretim token servis
 MVC yönetici rolü `SurveyAdministrator`; merkezi rapor konsolu rolü ayrı
 `SurveyPlatformAdministrator`. Host politikaları değiştirebilir; merkezi API izinleri
 ayrıca kontrol edilir. Yönetim `/survey-builder`, merkezi konsol `/survey-platform`.
+
+## FluentValidation editörü
+
+`/survey-builder/rules` adresinden anketi ve sürümü seçin. Anket düzenleme ekranında
+da her sürümün editör bağlantısı vardır. Host üzerindeki `SurveyDeveloper` rolü ile
+merkezi API token'ındaki `survey.rules` izni ve `application_id` birlikte kullanılır.
+MVC host'una `MapBlazorHub()` ekleyin. `MapRazorComponents<App>().AddInteractiveServerRenderMode()`
+kullanan host'larda bu uç zaten eşlenmiştir.
+
+`SurveyValidator.cs` alanında şemadan üretilen `Answers` modeli için bir
+`AbstractValidator<Answers>` yazın. Metin ve tekli seçim alanları `string?`,
+çoklu seçimler seçili anahtarların `string[]` dizisi, gruplar iç içe C# nesneleridir.
+Örneğin depodaki hizmet anketinde olumsuz yanıta bir açıklama kuralı eklenebilir.
+
+```csharp
+public sealed class SurveyValidator : AbstractValidator<Answers>
+{
+    public SurveyValidator()
+    {
+        RuleFor(x => x.service.comment)
+            .MinimumLength(10)
+            .When(x => x.service.selection == "no")
+            .WithMessage("Olumsuz yanıtta en az 10 karakterlik açıklama yazın.");
+    }
+}
+```
+
+Yazarken Roslyn sözdizimi hatasının kodunu, satırını ve sütununu gösterir.
+Hata satırını seçerek düzenleyebilir, alan yolunu tamamlayabilir veya alan
+listesinden kural ekleyebilirsiniz. **Derle** tipleri ve FluentValidation çağrılarını
+da denetler. **Örnekle çalıştır** JSON cevabını geçerli metinle sınar ve alan
+hatalarını gösterir. Örnek test cevap kaydı oluşturmaz. `When`, `MustAsync`,
+`RuleForEach`, `RuleSet` ve aynı belgede yazılan yardımcı validator'lar kullanılabilir.
+
+**Taslağa kaydet** geçerli kodu o sürüme bağlar. Kaynak metni silip kaydetmek özel
+kuralları kaldırır. Yayım sırasında kod güncel şemayla tekrar derlenir. Merkezi API
+her gönderimde şemanın yapısal kontrollerini ve o sürümün yayımlanmış kurallarını
+uygular. Katılımcı reddedilen alan ve geliştiricinin yazdığı iletiyi görür.
+Yayımlanmış sürüm salt okunurdur. Yeni taslak kuralları devralır.
+
+Merkezi API için SQL migration ve yalıtılmış .NET işçisinin kurulumu gerekir.
+Tüketici uygulamalar MVC paketini ve mevcut kimlik entegrasyonunu kullanır.
+[Merkezi validasyon işçisinin kurulumu](planning/OPERATIONS.md#validasyon-i%C5%9F%C3%A7isi)
 
 ## Blazor
 
@@ -124,7 +168,7 @@ dotnet run --project dotnet/Survey.Verify
 C# runner domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
 üç NuGet paketini ve temiz Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
 CI bunu Python/Node.js olmayan .NET SDK container'ında yürütür. SQL Server CI job'u
-ayrıca gerçek migration, concurrency ve readiness kontrollerini çalıştırır.
+ayrıca gerçek migration, concurrency, readiness ve Docker işçisiyle kural yaşam döngüsünü sınar.
 bUnit native Blazor etkileşimlerini test eder; bu sürümde gerçek tarayıcı otomasyonu yoktur.
 
 ```sh

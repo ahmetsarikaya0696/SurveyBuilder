@@ -27,6 +27,7 @@ public sealed class SurveyResponseController(SurveyClient client, IAntiforgery a
     private async Task<IActionResult> Execute(Func<Task<object>> action)
     {
         try { return Ok(await action()); }
+        catch (SurveyAnswerException error) { return UnprocessableEntity(new { error.Issues }); }
         catch (SurveyApiException error) { return StatusCode((int)error.StatusCode!.Value); }
     }
 }

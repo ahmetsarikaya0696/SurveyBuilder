@@ -10,7 +10,7 @@
     var label = field.GetProperty("label").GetString();
     if (type == "container")
     {
-        <fieldset><legend>@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="InstanceId" /></fieldset>
+        <fieldset><legend>@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="@InstanceId" /></fieldset>
     }
     else if (Answers.Visible(field))
     {

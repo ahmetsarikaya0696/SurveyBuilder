@@ -9,6 +9,7 @@ namespace SurveyBuilder.Client;
 [JsonSerializable(typeof(SurveyReceipt))]
 [JsonSerializable(typeof(BffAntiforgeryToken))]
 [JsonSerializable(typeof(BffAnswerRequest))]
+[JsonSerializable(typeof(AnswerProblem))]
 internal partial class SurveyJsonContext : JsonSerializerContext;
 internal sealed record BffAntiforgeryToken(string Token);
 internal sealed record BffAnswerRequest(JsonElement Answers);

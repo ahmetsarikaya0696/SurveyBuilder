@@ -1,0 +1,19 @@
+@using SurveyBuilder.Mvc.Rules
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@inject RuleEditorBuffers Buffers
+@model RuleWorkspace
+@{ Layout = null; var bufferKey = Buffers.Open(Model); }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="@Url.Content("~/")"><title>@Model.Document.Title · Validasyon editörü</title>
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")"></head>
+<body><main class="workspace">
+<nav class="crumb"><a href="@Url.Content("~/survey-builder/rules")">Anketler</a> / <a href="@Url.Content($"~/survey-builder/{Model.SurveyId}/rules")">@Model.Document.Title</a> / Sürüm @Model.Document.Version</nav>
+<header><h1>Validasyon editörü</h1><span>@(Model.Document.Editable ? "Taslak" : "Salt okunur")</span></header>
+<form method="post" action="@Url.Action("Apply", "SurveyRules", new { id = Model.SurveyId, versionId = Model.VersionId })" asp-antiforgery="false">
+@Html.AntiForgeryToken()
+<input type="hidden" name="revision" value="@Model.Revision">
+@if (Model.Conflict) { <p role="status" class="notice">@Model.Status
+<a href="@Url.Action("Edit", "SurveyRules", new { id = Model.SurveyId, versionId = Model.VersionId })">Güncel sürümü aç</a></p> }
+<component type="typeof(RuleEditor)" render-mode="ServerPrerendered" param-BufferKey="@bufferKey" />
+</form></main><script src="@Url.Content("~/_framework/blazor.server.js")"></script>
+</body></html>

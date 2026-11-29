@@ -36,6 +36,10 @@ public sealed class SurveyHttpBoundary(RequestDelegate next, ILogger<SurveyHttpB
             else await next(context);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+        catch (InvalidSurveyAnswersException error)
+        { await Results.Json(new { issues = error.Issues }, statusCode: 422).ExecuteAsync(context); }
+        catch (RuleCompilationException) { await Problem(context, 422, "Taslak kuralları güncel anket şemasıyla derlenemedi."); }
+        catch (RuleRunnerUnavailableException) { await Problem(context, 503, "Validasyon çalıştırılamadı."); }
         catch (KeyNotFoundException) { await Problem(context, 404, "Resource not found."); }
         catch (ArgumentException exception) { await Problem(context, 400, exception.Message); }
         catch (SurveyConflictException exception) { await Problem(context, 409, exception.Message); }

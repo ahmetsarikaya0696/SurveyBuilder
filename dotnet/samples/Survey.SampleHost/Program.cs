@@ -77,7 +77,7 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
     app.MapGet("/sample/sign-in", async (HttpContext context) =>
     {
-        await context.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "sample-user"), new Claim(ClaimTypes.Name, code + " sample user"), new Claim(ClaimTypes.Role, "SurveyAdministrator")], CookieAuthenticationDefaults.AuthenticationScheme)));
+        await context.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "sample-user"), new Claim(ClaimTypes.Name, code + " sample user"), new Claim(ClaimTypes.Role, "SurveyAdministrator"), new Claim(ClaimTypes.Role, "SurveyDeveloper")], CookieAuthenticationDefaults.AuthenticationScheme)));
         return Results.Redirect("/");
     });
     app.MapGet("/sample/info", () => new { application = code, surveyId }).RequireAuthorization();
@@ -101,7 +101,7 @@ sealed class SampleTokenProvider(Guid applicationId, SecurityKey key) : ISurveyA
     public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken)
     {
         var token = new JwtSecurityToken("survey-sample", "survey-api",
-            [new("application_id", applicationId.ToString()), new("sub", "sample-user"), new("permission", "survey.manage"), new("permission", "survey.respond")],
+            [new("application_id", applicationId.ToString()), new("sub", "sample-user"), new("permission", "survey.manage"), new("permission", "survey.rules"), new("permission", "survey.respond")],
             expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return ValueTask.FromResult(new JwtSecurityTokenHandler().WriteToken(token));
     }

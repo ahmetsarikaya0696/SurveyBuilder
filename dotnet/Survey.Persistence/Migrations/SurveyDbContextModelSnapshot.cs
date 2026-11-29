@@ -107,6 +107,12 @@ namespace Survey.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<byte[]>("RuleAssembly")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("RuleSource")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("SchemaJson")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

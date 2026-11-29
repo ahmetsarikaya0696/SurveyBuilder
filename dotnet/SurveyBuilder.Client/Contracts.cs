@@ -28,7 +28,7 @@ public interface ISurveyAccessTokenProvider
     ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken);
 }
 /// <summary>Server HTTP failure with a stable status code. Does not include tokens or response bodies.</summary>
-public sealed class SurveyApiException(HttpStatusCode statusCode) : HttpRequestException($"Survey API returned HTTP {(int)statusCode}.", null, statusCode);
+public class SurveyApiException(HttpStatusCode statusCode) : HttpRequestException($"Survey API returned HTTP {(int)statusCode}.", null, statusCode);
 
 /// <summary>One authorized response.</summary>
 public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers);

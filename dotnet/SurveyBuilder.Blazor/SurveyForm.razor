@@ -9,11 +9,17 @@
     {
         <h2>@version.Title</h2>
         <fieldset disabled="@(busy || completed)">
-            <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="instanceId" Changed="OnChanged" />
+            <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="@instanceId" Changed="OnChanged" />
         </fieldset>
     }
     <button type="button" disabled="@(busy || version is null || completed)" @onclick="SubmitAsync">Gönder</button>
     @if (loadFailed) { <button type="button" @onclick="LoadAsync">Tekrar yükle</button> }
+    @if (issues.Length > 0)
+    {
+        <ul role="alert" aria-label="Düzeltilecek cevaplar">
+            @foreach (var issue in issues) { <li><strong>@issue.Field</strong> @issue.Message</li> }
+        </ul>
+    }
     <p role="status" aria-live="polite">@message</p>
 </section>
 @code {
@@ -22,6 +28,7 @@
     /// <summary>Raised after successful submission.</summary>
     [Parameter] public EventCallback<SurveyReceipt> OnCompleted { get; set; }
     private readonly string instanceId = "survey-" + Guid.NewGuid().ToString("N");
+    private AnswerIssue[] issues = [];
     private SurveyVersion? version;
     private SurveyAnswers? answers;
     private CancellationTokenSource? operation;
@@ -33,7 +40,7 @@
     {
         operation?.Cancel(); operation?.Dispose(); operation = new();
         var current = operation; var requested = SurveyId; loadedId = requested;
-        busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
+        issues = []; busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
         try
         {
             var result = await Client.GetPublishedAsync(requested, current.Token);
@@ -45,7 +52,7 @@
         { if (current == operation) { message = "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."; loadFailed = true; } }
         finally { if (current == operation) busy = false; }
     }
-    private void OnChanged() { message = ""; }
+    private void OnChanged() { issues = []; message = ""; }
     private async Task SubmitAsync()
     {
         if (busy || completed || disposed || version is null || answers is null) return;
@@ -59,6 +66,10 @@
         }
         catch (ArgumentException e) { if (current == operation) message = "Cevaplarınızı kontrol edin: " + e.Message; }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (SurveyAnswerException error)
+        {
+            if (current == operation) { issues = error.Issues; message = "İşaretli cevapları düzeltip tekrar gönderin."; }
+        }
         catch (HttpRequestException) { if (current == operation) message = "Cevap kaydedilemedi. Zorunlu alanları, bağlantıyı ve güncel sürümü kontrol edin."; }
         finally { if (current == operation) busy = false; }
         if (receipt is not null && !disposed && current == operation) await OnCompleted.InvokeAsync(receipt);

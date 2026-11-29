@@ -57,13 +57,24 @@ Equal("yes", submitted.GetProperty("choice").GetString());
 Equal(JsonValueKind.Null, submitted.GetProperty("group").GetProperty("comment").ValueKind);
 Equal(true, submitted.GetProperty("group").GetProperty("features").GetProperty("a").GetBoolean());
 Console.WriteLine("PASS native controls enforce required answers, render nested choices and remove hidden comments");
+transport.RuleRejection = true;
+component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
+component.Find("input[value=yes]").Change("yes");
+component.Find("section > button").Click();
+component.WaitForAssertion(() => Equal(true, component.Find("[role=alert]").TextContent.Contains("choice Kural iletisi")));
+component.Find("input[value=no]").Change("no");
+Equal(0, component.FindAll("[role=alert]").Count);
+Console.WriteLine("PASS respondent sees rule field and message and can correct the rejected answer");
 component.Dispose();
 if (context.JSInterop.Invocations.Count != 0) throw new Exception("Native renderer invoked JavaScript.");
 Console.WriteLine("PASS native renderer never invokes JavaScript");
+RuleEditorChecks.Run();
 static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}."); }
 sealed class TokenProvider : ISurveyAccessTokenProvider { public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken) => ValueTask.FromResult("test-token"); }
 sealed class TestTransport : HttpMessageHandler
 {
+    public bool RuleRejection { get; set; }
     public int Posts { get; private set; }
     public bool FailSubmission { get; set; }
     public JsonElement Schema { get; set; } = JsonSerializer.SerializeToElement(new { display = "form", components = Array.Empty<object>() });
@@ -75,6 +86,8 @@ sealed class TestTransport : HttpMessageHandler
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
         LastAnswers = body.RootElement.GetProperty("answers").Clone();
         Posts++;
+        if (RuleRejection) return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+            { Content = JsonContent.Create(new { issues = new[] { new AnswerIssue("choice", "Kural iletisi") } }) };
         return new HttpResponseMessage(FailSubmission ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyReceipt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow)) };
     }
 }

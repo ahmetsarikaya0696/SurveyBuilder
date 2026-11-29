@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SurveyBuilder.Client;
 
 /// <summary>Typed central-service client. Mutations are never retried automatically.</summary>
-public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvider tokenProvider) : ISurveyRespondentClient
+public sealed partial class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvider tokenProvider) : ISurveyRespondentClient
 {
     /// <summary>Lists surveys visible to the current management token.</summary>
     public Task<IReadOnlyList<SurveyListItem>> ListAsync(int skip = 0, int take = 25, CancellationToken cancellationToken = default) =>
@@ -49,7 +49,7 @@ public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvid
         using var request = new HttpRequestMessage(HttpMethod.Get, $"api/management/surveys/{id}/versions/{versionId}/responses.csv?skip={skip}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new SurveyApiException(response.StatusCode);
+        if (!response.IsSuccessStatusCode) await AnswerProblem.ThrowAsync(response, cancellationToken);
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
 
@@ -77,7 +77,7 @@ public sealed class SurveyClient(HttpClient httpClient, ISurveyAccessTokenProvid
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new SurveyApiException(response.StatusCode);
+        if (!response.IsSuccessStatusCode) await AnswerProblem.ThrowAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Survey API returned an empty response.");
     }

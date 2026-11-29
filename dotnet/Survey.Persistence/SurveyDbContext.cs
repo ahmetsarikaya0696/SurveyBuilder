@@ -65,6 +65,8 @@ internal sealed class VersionRow
     public Guid SurveyId { get; set; }
     public int Number { get; set; }
     public string Title { get; set; } = "";
+    public string? RuleSource { get; set; }
+    public byte[]? RuleAssembly { get; set; }
     public string SchemaJson { get; set; } = "";
     public SurveyVersionStatus Status { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }

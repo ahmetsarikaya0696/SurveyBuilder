@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
  <ItemGroup><ProjectReference Include="../Survey.Api/Survey.Api.csproj" /><ProjectReference Include="../SurveyBuilder.Client/SurveyBuilder.Client.csproj" /><PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.22" /><PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.22" /></ItemGroup>
+ <ItemGroup><ProjectReference Include="../Survey.RuleWorker/Survey.RuleWorker.csproj" ReferenceOutputAssembly="false" /></ItemGroup>
  <ItemGroup><None Include="../../contracts/choice-comment.schema.json" Link="choice-comment.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

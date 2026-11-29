@@ -1,0 +1,8 @@
+**
+!dotnet/
+!dotnet/Survey.Core/
+!dotnet/Survey.Core/*.cs
+!dotnet/Survey.Core/*.csproj
+!dotnet/Survey.RuleWorker/
+!dotnet/Survey.RuleWorker/*.cs
+!dotnet/Survey.RuleWorker/*.csproj

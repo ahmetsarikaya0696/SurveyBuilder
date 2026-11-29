@@ -3,7 +3,7 @@
 ## Kurulum ve uyumluluk
 
 Merkezi API .NET 8 + EF Core 8 + SQL Server kullanır. Client, MVC ve Blazor paketleri
-`0.2.0-preview.1` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
+`0.3.0-preview.1` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
 MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
 Önce merkezi API'yi güncelleyin, ardından üç paketi birlikte yükseltin. Önceki istemci
 şemaları kabul edilir; yeni koşullu şemaları eski API ile kullanmayın.
@@ -20,6 +20,34 @@ MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core vey
 5. `/health/live` süreç canlılığını, `/health/ready` SQL bağlantısı ve bekleyen migration
    bulunmadığını bildirir. Hazır olmayan servis 503 döner; bağlantı ayrıntıları yayınlanmaz.
 6. X/Y smoke testini test ortamında çalıştırın. Örnek kimlik üreticisini üretime taşımayın.
+
+## Validasyon işçisi
+
+1. Merkezi SQL Server'a `VersionValidationRules` dahil bekleyen EF migration'larını uygulayın.
+   Mevcut sürümlerin kural sütunları boş başlar.
+2. API'nin erişebildiği, validasyona ayrılmış bir Linux Docker Engine ve CLI hazırlayın.
+   Üretimde ayrı bir rootless daemon kullanın ve bellek, CPU ve PID sınırları için cgroup
+   delegasyonunu etkinleştirin. İmajı aşağıdaki komutla deponun kökünden **API'nin
+   kullandığı daemon'da** oluşturun. Uzak daemon kullanılıyorsa `DOCKER_HOST` ve taşıma
+   kimliği API sürecinin ortamında yapılandırılır.
+3. Host tarafında geliştiriciye `SurveyDeveloper` rolünü, merkezi token'a ilgili
+   `application_id` ve `permission=survey.rules` claim'lerini verin. Katılımcılar
+   eskisi gibi `survey.respond` kullanır. Çok örnekli MVC dağıtımlarında Blazor Server
+   için oturum yakınlığı kullanın.
+
+```sh
+docker build -f dotnet/Survey.RuleWorker/Dockerfile -t survey-rule-worker:1 .
+```
+
+Her derleme, örnek test veya kurallı cevap için ayrı, ağsız, salt okunur bir Linux
+container'ı kullanılır. İşçi yalnızca o işin girdisini alır. API'nin SQL bağlantısı,
+host token'ı ve dosya sistemi işçiye verilmez. Validator, .NET 8 temel kitaplıklarını
+ve imajdaki FluentValidation 12.1.1'i kullanır. Kod içinden uygulama DI servislerine
+veya dış API'lere erişim sağlanmaz. İşçi başına 1 CPU, 512 MiB bellek ve 9 saniye;
+API örneği başına dört etkin iş sınırı uygulanır. İşçi yanıt veremezse sunucu 503
+döner ve yeni cevap kaydı oluşturmaz. Önceden kabul edilen aynı gönderimin tekrarı
+mevcut makbuzu alır. Yayımlanmış derlemelerin çalışması için aynı işçi sözleşmesi ve
+uyumlu FluentValidation sürümü korunmalıdır.
 
 ## Doğrulama ve paketleme
 

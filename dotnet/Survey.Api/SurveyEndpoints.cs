@@ -2,6 +2,9 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Survey.Persistence;
+using Survey.Core;
+using Survey.Api.Validation;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Survey.Api;
 
@@ -11,9 +14,11 @@ public static class SurveyEndpoints
     /// <summary>Registers policies without changing the host's authentication scheme.</summary>
     public static IServiceCollection AddSurveyApi(this IServiceCollection services)
     {
+        services.TryAddSingleton<IRuleRunner, ContainerRuleRunner>();
         services.AddAuthorization(options =>
         {
             options.AddPolicy("SurveyPlatformAdmin", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.platform"));
+            options.AddPolicy("SurveyRuleDeveloper", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.rules").RequireAssertion(c => HasScope(c.User)));
             options.AddPolicy("SurveyManager", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.manage").RequireAssertion(c => HasScope(c.User)));
             options.AddPolicy("SurveyRespondent", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.respond").RequireAssertion(c => HasScope(c.User) && ValidSubject(c.User)));
         });
@@ -51,6 +56,23 @@ public static class SurveyEndpoints
         platform.MapGet("/{applicationId:guid}/surveys/{id:guid}/versions/{versionId:guid}/responses", async (Guid applicationId, Guid id, Guid versionId, int? skip, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await new SurveyReporting(factory, new(applicationId)).GetResponsesAsync(id, versionId, skip ?? 0, 10, ct)));
 
+        var developer = endpoints.MapGroup("/api/developer/surveys").RequireAuthorization("SurveyRuleDeveloper");
+        developer.MapGet("/", async (int? skip, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).ListAsync(skip ?? 0, 25, ct)));
+        developer.MapGet("/{id:guid}/versions", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+        {
+            var survey = await Service(context, factory).GetAsync(id, ct);
+            return Results.Ok(survey.Versions.Select(v => new RuleVersion(v.Id, v.Number, v.Title, v.Status == SurveyVersionStatus.Draft)));
+        });
+        var rules = endpoints.MapGroup("/api/developer/surveys/{id:guid}/versions/{versionId:guid}/rules")
+            .RequireAuthorization("SurveyRuleDeveloper");
+        rules.MapGet("/", async (Guid id, Guid versionId, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).GetRulesAsync(id, versionId, ct)));
+        rules.MapPost("/check", async (Guid id, Guid versionId, RuleEdit edit, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).ReviewRulesAsync(id, versionId, edit, false, ct)));
+        rules.MapPut("/", async (Guid id, Guid versionId, RuleEdit edit, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).ReviewRulesAsync(id, versionId, edit, true, ct)));
+
         var management = endpoints.MapGroup("/api/management/surveys").RequireAuthorization("SurveyManager");
         management.MapGet("/", async (int? skip, int? take, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).ListAsync(skip ?? 0, take ?? 25, ct)));
@@ -85,7 +107,7 @@ public static class SurveyEndpoints
         new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));
 
     private static SurveyService Service(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
-        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));
+        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)), ruleRunner: context.RequestServices.GetRequiredService<IRuleRunner>());
 
     private static bool HasScope(ClaimsPrincipal principal) => principal.FindAll("application_id").Count() == 1 &&
         Guid.TryParse(principal.FindFirstValue("application_id"), out var id) && id != Guid.Empty;

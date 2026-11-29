@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SurveyBuilder.Mvc.Controllers;
 
 namespace SurveyBuilder.Mvc;
@@ -11,8 +12,15 @@ public static class Registration
     {
         services.AddAuthorization(options =>
         {
+            options.AddPolicy("SurveyRuleDeveloper", policy => policy.RequireAuthenticatedUser().RequireRole("SurveyDeveloper"));
             options.AddPolicy("SurveyBuilderAdmin", policy => policy.RequireAuthenticatedUser().RequireRole("SurveyAdministrator"));
             options.AddPolicy("SurveyBuilderPlatform", policy => policy.RequireAuthenticatedUser().RequireRole("SurveyPlatformAdministrator"));
+        });
+        services.TryAddSingleton<SurveyBuilder.Mvc.Rules.RuleEditorBuffers>();
+        services.AddServerSideBlazor().AddHubOptions(options =>
+        {
+            if (options.MaximumReceiveMessageSize is long limit && limit < 512 * 1024)
+                options.MaximumReceiveMessageSize = 512 * 1024;
         });
         return services.AddControllersWithViews().AddApplicationPart(typeof(SurveyBuilderController).Assembly);
     }

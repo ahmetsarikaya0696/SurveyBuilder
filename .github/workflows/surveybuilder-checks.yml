@@ -49,4 +49,9 @@ jobs:
       - run: dotnet build dotnet/Survey.Persistence.Tests -p:UseSharedCompilation=false -m:1
       - run: dotnet dotnet/Survey.Persistence.Tests/bin/Debug/net8.0/Survey.Persistence.Tests.dll
       - run: dotnet build dotnet/Survey.Api.Tests -p:UseSharedCompilation=false -m:1
-      - run: dotnet dotnet/Survey.Api.Tests/bin/Debug/net8.0/Survey.Api.Tests.dll
+      - name: Build isolated C# validator
+        run: docker build -f dotnet/Survey.RuleWorker/Dockerfile -t survey-rule-worker:1 .
+      - name: Exercise real validator containers against SQL Server
+        env:
+          SURVEY_TEST_RULE_CONTAINER: '1'
+        run: dotnet dotnet/Survey.Api.Tests/bin/Debug/net8.0/Survey.Api.Tests.dll

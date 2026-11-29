@@ -17,7 +17,7 @@ await Run("build", "dotnet/samples/Survey.SampleHost", "-p:UseSharedCompilation=
 await Smoke();
 await Run("msbuild", "dotnet/Survey.Pack.proj", "-v:minimal");
 var feed = Path.Combine(root, "artifacts/packages");
-foreach (var file in Directory.GetFiles(feed, "*.0.2.0-preview.1.nupkg"))
+foreach (var file in Directory.GetFiles(feed, "*.0.3.0-preview.1.nupkg"))
 {
     using var zip = ZipFile.OpenRead(file);
     if (zip.Entries.Any(e => e.FullName.EndsWith(".js") || e.FullName.EndsWith(".py") || e.FullName.Contains("node_modules")))
@@ -84,6 +84,13 @@ async Task Smoke()
         if (!Guid.TryParse(id, out _)) throw new Exception("Native HTML create/publish did not redirect to saved survey.");
         using var version = JsonDocument.Parse(await x.GetStringAsync("/sample/api/surveys/" + id));
         var versionId = version.RootElement.GetProperty("id").GetGuid();
+        var editorPath = $"/survey-builder/{id}/versions/{versionId}/rules";
+        var editor = await x.GetStringAsync(editorPath);
+        if (!editor.Contains("id=\"rule-code\"") || !editor.Contains("actionName") || !editor.Contains("Salt okunur"))
+            throw new Exception("Published developer editor did not render.");
+        (await x.GetAsync("/_framework/blazor.server.js")).EnsureSuccessStatusCode();
+        (await x.GetAsync("/_content/SurveyBuilder.Mvc/rules.css")).EnsureSuccessStatusCode();
+        if ((await y.GetAsync(editorPath)).StatusCode != HttpStatusCode.NotFound) throw new Exception("Rule source exposed across apps.");
         var route = $"/survey-response/{id}/versions/{versionId}";
         var payload = new { answers = new { answer = "Native C#" } };
         if ((await x.PostAsJsonAsync(route, payload)).StatusCode != HttpStatusCode.BadRequest) throw new Exception("Missing CSRF accepted.");
