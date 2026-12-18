@@ -1,6 +1,19 @@
-@model IReadOnlyList<SurveyBuilder.Client.SurveyListItem>
+@using SurveyBuilder.Mvc.Controllers
+@model SurveyListPage
 @{ Layout = null; }
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket yönetimi</title></head>
-<body><main><h1>Anketler</h1><p>Bu uygulamanın ilk 25 anketi listelenir.</p><a href="@Url.Content("~/survey-builder/edit")">Yeni anket</a>
-<ul>@foreach (var survey in Model) { <li><a href="@Url.Content("~/survey-builder/edit/" + survey.Id)">@survey.Title</a></li> }</ul>
+<body><main>
+<h1>Anketler</h1>
+<a href="@Url.Content("~/survey-builder/edit")">Yeni anket</a>
+@if (Model.Items.Count == 0) { <p>Bu sayfada anket bulunmuyor.</p> }
+<ul>
+@foreach (var survey in Model.Items.Take(SurveyListPage.Size))
+{
+    <li><a href="@Url.Content("~/survey-builder/edit/" + survey.Id)">@survey.Title</a></li>
+}
+</ul>
+<nav aria-label="Anket sayfaları">
+@if (Model.Skip > 0) { <a href="?skip=@Math.Max(0, Model.Skip - SurveyListPage.Size)">Önceki</a> }
+@if (Model.HasNext) { <a href="?skip=@(Model.Skip + SurveyListPage.Size)">Sonraki</a> }
+</nav>
 </main></body></html>

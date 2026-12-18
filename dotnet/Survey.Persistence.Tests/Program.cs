@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -72,13 +73,45 @@ await Run("database unique constraint rejects a bypassed duplicate response", as
     db.Responses.Add(new ResponseRow { Id = Guid.NewGuid(), VersionId = version, SubjectId = "user1", AnswersJson = Answers().GetRawText(), SubmittedAt = DateTimeOffset.UtcNow });
     await Throws<DbUpdateException>(() => db.SaveChangesAsync());
 });
+await Run("answers leave an open draft editable and concurrent respondents retain their own receipts", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var survey = await fixture.Service.CreateAsync("Active", Schema());
+    var version = survey.Versions.Single().Id;
+    survey = await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
+    var draft = await fixture.Service.StartRevisionAsync(survey.Id, survey.Revision);
+    var gate = new BeforeTransaction(() => fixture.Service.SubmitAsync(survey.Id, version, "second", Answers("Other")));
+    var first = new SurveyService(fixture.WithInterceptor(gate), fixture.Scope);
+    var receipt = await first.SubmitAsync(survey.Id, version, "first", Answers());
+    Equal(draft.Revision, (await fixture.Service.GetAsync(survey.Id)).Revision);
+    var edited = await fixture.Service.EditDraftAsync(survey.Id, draft.Revision, draft.Versions.Last().Id, "Updated", Schema());
+    Equal("Updated", edited.Versions.Last().Title);
+    await using var db = fixture.Factory.CreateDbContext();
+    Equal(2, await db.Responses.CountAsync());
+    Equal(receipt.Id, (await db.Responses.SingleAsync(r => r.SubjectId == "first")).Id);
+});
+await Run("two identical submissions racing before insert return the same receipt", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var survey = await fixture.Service.CreateAsync("Retry", Schema());
+    var version = survey.Versions.Single().Id;
+    await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
+    ResponseReceipt? first = null;
+    var gate = new BeforeTransaction(async () =>
+        first = await fixture.Service.SubmitAsync(survey.Id, version, "same", Answers()));
+    var service = new SurveyService(fixture.WithInterceptor(gate), fixture.Scope);
+    var second = await service.SubmitAsync(survey.Id, version, "same", Answers());
+    Equal(first, second);
+    await using var db = fixture.Factory.CreateDbContext();
+    Equal(1, await db.Responses.CountAsync());
+});
 await Run("closure between read and save rolls back the racing response", async () =>
 {
     await using var fixture = await Fixture.Create();
     var survey = await fixture.Service.CreateAsync("Original", Schema());
     var version = survey.Versions[0].Id;
     survey = await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
-    var gate = new BeforeSave(async () => { await fixture.Service.CloseAsync(survey.Id, survey.Revision, version); });
+    var gate = new BeforeTransaction(async () => { await fixture.Service.CloseAsync(survey.Id, survey.Revision, version); });
     var racingService = new SurveyService(fixture.WithInterceptor(gate), fixture.Scope);
     await Throws<DbUpdateConcurrencyException>(() => racingService.SubmitAsync(survey.Id, version, "user1", Answers()));
     await using var db = fixture.Factory.CreateDbContext();
@@ -182,14 +215,13 @@ if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SURVEY_TEST_S
             if (Interlocked.Increment(ref arrivals) == 2) barrier.TrySetResult();
             await barrier.Task.WaitAsync(TimeSpan.FromSeconds(20));
         }
-        async Task<bool> Submit()
+        async Task<ResponseReceipt> Submit()
         {
             var service = new SurveyService(fixture.WithInterceptor(new BeforeSave(WaitForBoth)), fixture.Scope);
-            try { await service.SubmitAsync(survey.Id, version, "same-user", Answers()); return true; }
-            catch (DbUpdateException) { return false; }
+            return await service.SubmitAsync(survey.Id, version, "same-user", Answers());
         }
         var results = await Task.WhenAll(Submit(), Submit());
-        Equal(1, results.Count(result => result));
+        Equal(results[0], results[1]);
         var receipt = await fixture.Service.SubmitAsync(survey.Id, version, "same-user", Answers());
         await using var db = fixture.Factory.CreateDbContext();
         Equal(receipt.Id, (await db.Responses.SingleAsync()).Id);
@@ -236,6 +268,18 @@ sealed class BeforeSave(Func<Task> callback) : SaveChangesInterceptor
 {
     private bool invoked;
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (!invoked) { invoked = true; await callback(); }
+        return result;
+    }
+}
+
+sealed class BeforeTransaction(Func<Task> callback) : DbTransactionInterceptor
+{
+    private bool invoked;
+    public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+        DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+        CancellationToken cancellationToken = default)
     {
         if (!invoked) { invoked = true; await callback(); }
         return result;

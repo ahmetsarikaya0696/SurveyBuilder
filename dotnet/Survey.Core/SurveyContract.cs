@@ -127,7 +127,7 @@ public static partial class SurveyContract
             }
             if (!Visible(field, rootAnswers))
             {
-                if (!EmptyHidden(field, value)) Fail(childPath, "Hidden fields cannot contain an answer.");
+                if (!EmptyHidden(field, value, childPath)) Fail(childPath, "Hidden fields cannot contain an answer.");
                 continue;
             }
             field.TryGetProperty("validate", out var validation);
@@ -198,13 +198,13 @@ public static partial class SurveyContract
             selected.ValueKind == JsonValueKind.Object && selected.TryGetProperty(expected, out var value) && value.ValueKind == JsonValueKind.True;
     }
 
-    private static bool EmptyHidden(JsonElement field, JsonElement value)
+    private static bool EmptyHidden(JsonElement field, JsonElement value, string path)
     {
         if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
         if (field.GetProperty("type").GetString() != "selectboxes")
             return value.ValueKind == JsonValueKind.String && value.GetString() == "";
-        return value.ValueKind == JsonValueKind.Object && value.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.False &&
-            field.GetProperty("values").EnumerateArray().Any(v => v.GetProperty("value").GetString() == p.Name));
+        Object(value, path, field.GetProperty("values").EnumerateArray().Select(v => v.GetProperty("value").GetString()!).ToArray());
+        return value.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.False);
     }
 
     private static readonly JsonElement EmptyObject = CreateEmptyObject();
@@ -271,7 +271,7 @@ public static partial class SurveyContract
             Fail(path, "Invalid stable identifier.");
     }
 
-    [GeneratedRegex("^[a-zA-Z][a-zA-Z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-zA-Z][a-zA-Z0-9_]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex SafeKey();
 
     private static void Fail(string path, string message) => throw new ArgumentException($"{path}: {message}");

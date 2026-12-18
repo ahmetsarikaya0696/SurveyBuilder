@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using SurveyBuilder.Client;
 
 namespace SurveyBuilder.Mvc.Models;
@@ -12,10 +13,11 @@ public sealed class SurveyEditor
     public Guid Revision { get; set; }
     [Required, StringLength(200)] public string Title { get; set; } = "Yeni anket";
     public List<EditorField> Fields { get; set; } = [];
-    public string? Message { get; set; }
-    public bool Preview { get; set; }
-    public SurveyStatus Status { get; set; }
-    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public IReadOnlyList<SurveyVersion> History { get; set; } = [];
+    [BindNever] public string? Message { get; set; }
+    [BindNever] public bool Preview { get; set; }
+    [BindNever] public SurveyStatus Status { get; set; }
+    [BindNever] public IReadOnlyList<SurveyVersion> History { get; set; } = [];
+    public SurveyVersion? Published => History.SingleOrDefault(v => v.Status == SurveyStatus.Published);
     public static SurveyEditor From(SurveyDetails? details)
     {
         if (details is null) return new();
@@ -90,8 +92,37 @@ public sealed class SurveyEditor
     }
     public void Remove(int index)
     {
-        var path = Fields[index].Path;
-        Fields.RemoveAll(f => f.Path == path || f.Path.StartsWith(path + ".", StringComparison.Ordinal));
+        var field = Fields[index];
+        Fields.RemoveAt(index);
+        if (field.Type == "container" && !string.IsNullOrEmpty(field.Key) &&
+            !Fields.Any(f => f.Type == "container" && f.Path == field.Path))
+            Fields.RemoveAll(f => f.Path?.StartsWith(field.Path + ".", StringComparison.Ordinal) == true);
+    }
+    internal void Move(int index, int step)
+    {
+        var source = Fields[index];
+        var target = index + step;
+        while (target >= 0 && target < Fields.Count && (Fields[target].Parent ?? "") != (source.Parent ?? ""))
+            target += step;
+        if (target < 0 || target >= Fields.Count) return;
+        (Fields[index], Fields[target]) = (Fields[target], Fields[index]);
+
+        // Bir grubun tamamını taşı. Eksik veya yinelenmiş geçici anahtarlarda alan kaybetme.
+        var children = Fields.ToLookup(f => f.Parent ?? "");
+        var ordered = new List<EditorField>();
+        var seen = new HashSet<EditorField>();
+        void Append(string parent, int depth)
+        {
+            if (depth > 5) return;
+            foreach (var field in children[parent])
+            {
+                if (!seen.Add(field)) continue;
+                ordered.Add(field);
+                if (field.Type == "container") Append(field.Path, depth + 1);
+            }
+        }
+        Append("", 0);
+        if (ordered.Count == Fields.Count) Fields = ordered;
     }
     public void ApplyTemplate()
     {
@@ -113,5 +144,5 @@ public sealed class EditorField
     public string? Choices { get; set; } = "yes|Evet\nno|Hayır";
     public string? When { get; set; }
     public string? EqualsValue { get; set; }
-    public string Path => string.IsNullOrEmpty(Parent) ? Key : Parent + "." + Key;
+    public string Path => string.IsNullOrEmpty(Parent) ? Key ?? "" : Parent + "." + Key;
 }

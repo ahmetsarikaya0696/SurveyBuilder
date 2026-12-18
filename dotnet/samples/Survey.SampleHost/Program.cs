@@ -57,7 +57,6 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => { o.Cookie.Name = "SurveySample" + code; o.LoginPath = "/sample/sign-in"; });
     builder.Services.AddAuthorization();
     builder.Services.AddCascadingAuthenticationState();
-    builder.Services.AddSurveyBuilderMvc();
     builder.Services.AddRazorComponents().AddInteractiveServerComponents();
     builder.Services.AddSingleton<ISurveyAccessTokenProvider>(new SampleTokenProvider(applicationId, signingKey));
     builder.Configuration["Survey:BaseAddress"] = "http://127.0.0.1:5090/";

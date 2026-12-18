@@ -162,6 +162,25 @@ try
     });
     await Run("C# rule authoring, Roslyn positions, tenant isolation, preview, publication and enforced submissions",
         () => RuleWorkflowChecks.VerifyAsync(client, token, http, Schema(), fixture));
+    await Run("developer metadata preserves the full visibility condition for a nested field", async () =>
+    {
+        token.Value = "X.manage";
+        var schema = JsonSerializer.SerializeToElement(new
+        {
+            display = "form", components = new object[] {
+                new { type = "radio", key = "choice", label = "Seçim", input = true,
+                    values = new[] { new { label = "Evet", value = "yes" }, new { label = "Hayır", value = "no" } } },
+                new { type = "container", key = "group", label = "Grup", input = true, tree = true, components = new[] {
+                    new { type = "textfield", key = "comment", label = "Açıklama", input = true,
+                        conditional = new { show = true, when = "choice", eq = "no" } }
+                } }
+            }
+        });
+        var stored = await client.CreateAsync("Koşul", schema);
+        token.Value = "X.rules";
+        var document = await client.GetRulesAsync(stored.Id, stored.Versions.Single().Id);
+        Equal(new RuleCondition("choice", "no"), document.Fields.Single(f => f.Path == "group.comment").Condition);
+    });
     await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
     {
         var live = await http.GetAsync("/health/live");

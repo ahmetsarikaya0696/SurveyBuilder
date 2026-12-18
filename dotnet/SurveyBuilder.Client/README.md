@@ -9,3 +9,7 @@ WebAssembly: `AddSurveyBffClient(hostBaseUri)`; never register a secret or centr
 Application and subject identity come from the validated central JWT, not request fields.
 Mutations are not automatically retried. SurveyAnswers and the shared C# schema validator
 support native Razor/Blazor rendering, including trimmed WASM.
+
+If the host cannot refresh an expired session, its token provider can throw
+`SurveySessionException`. The MVC module returns HTTP 401 and preserves the
+submitted text on the draft and rule editor pages.

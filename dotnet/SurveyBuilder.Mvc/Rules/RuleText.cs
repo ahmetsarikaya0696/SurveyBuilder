@@ -94,20 +94,32 @@ internal static partial class RuleText
 
     private static string Identifier(string key) => SyntaxFacts.GetKeywordKind(key) == SyntaxKind.None ? key : "@" + key;
 
-    internal static string? Insert(string source, SyntaxNode root, RuleField field, string method)
+    private static string Member(string path) => string.Join(".", path.Split('.').Select(Identifier));
+
+    internal static string? Insert(string source, SyntaxNode root, RuleField field, string method, RuleField[] fields)
     {
         var constructor = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
             .FirstOrDefault(c => c.Identifier.ValueText == "SurveyValidator")?.Members.OfType<ConstructorDeclarationSyntax>()
             .FirstOrDefault(c => c.ParameterList.Parameters.Count == 0 && !c.Modifiers.Any(SyntaxKind.StaticKeyword));
         if (constructor?.Body?.CloseBraceToken is not { IsMissing: false } close) return null;
-        var path = string.Join(".", field.Path.Split('.').Select(Identifier));
+        var path = Member(field.Path);
         var expression = method switch
         {
-            "length" when field.Type == "string?" => $"RuleFor(x => x.{path}).MaximumLength(200);",
-            "email" when field.Type == "string?" => $"RuleFor(x => x.{path}).EmailAddress();",
-            "each" when field.Type == "string[]" => $"RuleForEach(x => x.{path}).NotEmpty();",
-            _ => $"RuleFor(x => x.{path}).NotEmpty();"
+            "length" when field.Type == "string?" => $"RuleFor(x => x.{path}).MaximumLength(200)",
+            "email" when field.Type == "string?" => $"RuleFor(x => x.{path}).EmailAddress()",
+            "each" when field.Type == "string[]" => $"RuleForEach(x => x.{path}).NotEmpty()",
+            _ => $"RuleFor(x => x.{path}).NotEmpty()"
         };
+        if (field.Condition is { } condition)
+        {
+            var parent = fields.Single(f => f.Path == condition.Path);
+            var member = Member(parent.Path);
+            var expected = SymbolDisplay.FormatLiteral(condition.Value, quote: true);
+            expression += parent.Type == "string[]"
+                ? $".When(x => x.{member}.Contains({expected}))"
+                : $".When(x => x.{member} == {expected})";
+        }
+        expression += ";";
         var lineStart = source.LastIndexOf('\n', Math.Max(close.SpanStart - 1, 0)) + 1;
         var indent = source[lineStart..close.SpanStart];
         if (indent.All(char.IsWhiteSpace)) return source.Insert(lineStart, indent + "    " + expression + "\n");

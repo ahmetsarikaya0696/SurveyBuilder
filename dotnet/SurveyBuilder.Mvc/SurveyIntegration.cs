@@ -45,11 +45,11 @@ public sealed class AuthenticationTicketTokenProvider(IHttpContextAccessor acces
         var context = accessor.HttpContext ?? throw new InvalidOperationException("No HTTP authentication context. For Blazor Server register the host's circuit-aware ISurveyAccessTokenProvider.");
         var result = await context.AuthenticateAsync(scheme);
         if (!result.Succeeded || result.Principal?.Identity?.IsAuthenticated != true || result.Properties is null)
-            throw new InvalidOperationException("An authenticated host session is required.");
+            throw new SurveySessionException("An authenticated host session is required.");
         var expiry = result.Properties.GetTokenValue("expires_at");
         if (!DateTimeOffset.TryParse(expiry, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt) || expiresAt <= DateTimeOffset.UtcNow.AddSeconds(30))
-            throw new InvalidOperationException("The delegated access token is missing an expiry or has expired. Refresh or sign in through the host.");
+            throw new SurveySessionException("The delegated access token is missing an expiry or has expired. Refresh or sign in through the host.");
         var token = result.Properties.GetTokenValue("access_token");
-        return !string.IsNullOrWhiteSpace(token) ? token : throw new InvalidOperationException("The host authentication ticket must contain an access_token for the central Survey API.");
+        return !string.IsNullOrWhiteSpace(token) ? token : throw new SurveySessionException("The host authentication ticket must contain an access_token for the central Survey API.");
     }
 }

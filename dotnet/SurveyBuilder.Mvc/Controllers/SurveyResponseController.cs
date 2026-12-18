@@ -9,6 +9,7 @@ namespace SurveyBuilder.Mvc.Controllers;
 /// <summary>Same-origin cookie BFF for WebAssembly. Central bearer tokens remain in the host.</summary>
 [Authorize]
 [AutoValidateAntiforgeryToken]
+[SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-response")]
 public sealed class SurveyResponseController(SurveyClient client, IAntiforgery antiforgery) : ControllerBase
@@ -21,8 +22,11 @@ public sealed class SurveyResponseController(SurveyClient client, IAntiforgery a
 
     [HttpPost("{id:guid}/versions/{versionId:guid}")]
     [RequestSizeLimit(307200)]
-    public Task<IActionResult> Submit(Guid id, Guid versionId, [FromBody] AnswerRequest request, CancellationToken cancellationToken) =>
-        Execute(async () => await client.SubmitAsync(id, versionId, request.Answers, cancellationToken));
+    public async Task<IActionResult> Submit(Guid id, Guid versionId, [FromBody] AnswerRequest request, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid || request is null || request.Answers.ValueKind != JsonValueKind.Object) return BadRequest();
+        return await Execute(async () => await client.SubmitAsync(id, versionId, request.Answers, cancellationToken));
+    }
 
     private async Task<IActionResult> Execute(Func<Task<object>> action)
     {

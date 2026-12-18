@@ -14,3 +14,5 @@ Never put a central access token/client secret in WebAssembly. HTTP authenticati
 
 Text/radio/checkbox/container controls, choice-equality conditions and validation run in C#.
 Hidden values are cleared and the API independently validates all submissions.
+Link the host's generated `{AppAssembly}.styles.css` file so visually hidden labels
+remain available to screen readers. Both sample hosts include this link.

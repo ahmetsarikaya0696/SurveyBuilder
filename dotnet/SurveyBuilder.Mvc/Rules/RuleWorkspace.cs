@@ -5,6 +5,7 @@ using SurveyBuilder.Client;
 
 namespace SurveyBuilder.Mvc.Rules;
 
+public sealed record RuleRecovery(Guid SurveyId, Guid VersionId, string Source, string Sample);
 public sealed record RuleDirectory(RuleSurvey[] Surveys, int Skip);
 public sealed record RuleVersionList(Guid SurveyId, RuleVersion[] Versions);
 public sealed record RuleWorkspace(Guid SurveyId, Guid VersionId, Guid Revision, RuleDocument Document,
@@ -42,5 +43,6 @@ public sealed class RuleEditorBuffers : IDisposable
     }
 
     public RuleWorkspace? Read(string key) => entries.Get<RuleWorkspace>(key);
+    internal void Release(string key) => entries.Remove(key);
     public void Dispose() => entries.Dispose();
 }

@@ -1,0 +1,16 @@
+@model SurveyBuilder.Mvc.Rules.RuleRecovery
+@{ Layout = null; }
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Validasyon taslağını kurtar</title>
+<link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")"></head>
+<body><main class="directory">
+<h1>Validasyon taslağı</h1>
+<p role="alert">İşlem doğrulanamadı. Editörü yeniden açmadan önce yazdığınız kodu ve örnek cevabı kopyalayın.</p>
+<section class="sample-pane">
+<label for="source">SurveyValidator.cs</label>
+<textarea id="source" rows="15" readonly>@Model.Source</textarea>
+<label for="sample">Örnek cevap</label>
+<textarea id="sample" rows="6" readonly>@Model.Sample</textarea>
+</section>
+<a target="_blank" rel="noopener" href="@Url.Action("Edit", "SurveyRules", new { id = Model.SurveyId, versionId = Model.VersionId })">Güncel sürümü yeni sekmede aç</a>
+</main></body></html>

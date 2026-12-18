@@ -27,6 +27,9 @@ public interface ISurveyAccessTokenProvider
     /// <summary>Returns a current token with the correct application, subject and permissions for this request.</summary>
     ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken);
 }
+/// <summary>Signals that the host must restore or refresh the user's delegated session.</summary>
+public sealed class SurveySessionException(string message) : InvalidOperationException(message);
+
 /// <summary>Server HTTP failure with a stable status code. Does not include tokens or response bodies.</summary>
 public class SurveyApiException(HttpStatusCode statusCode) : HttpRequestException($"Survey API returned HTTP {(int)statusCode}.", null, statusCode);
 

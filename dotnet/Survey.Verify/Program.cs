@@ -17,8 +17,9 @@ await Run("build", "dotnet/samples/Survey.SampleHost", "-p:UseSharedCompilation=
 await Smoke();
 await Run("msbuild", "dotnet/Survey.Pack.proj", "-v:minimal");
 var feed = Path.Combine(root, "artifacts/packages");
-foreach (var file in Directory.GetFiles(feed, "*.0.3.0-preview.1.nupkg"))
+foreach (var name in new[] { "SurveyBuilder.Client", "SurveyBuilder.Mvc", "SurveyBuilder.Blazor" })
 {
+    var file = Path.Combine(feed, name + ".0.3.0-preview.2.nupkg");
     using var zip = ZipFile.OpenRead(file);
     if (zip.Entries.Any(e => e.FullName.EndsWith(".js") || e.FullName.EndsWith(".py") || e.FullName.Contains("node_modules")))
         throw new Exception("Unexpected scripting dependency in " + file);
@@ -36,7 +37,8 @@ try
             if (relative.Split(Path.DirectorySeparatorChar).Any(x => x is "bin" or "obj")) continue;
             var destination = Path.Combine(target, relative); Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Copy(file, destination);
         }
-        await Run("restore", target, "--source", feed, "--source", "https://api.nuget.org/v3/index.json");
+        await Run("restore", target, "--packages", Path.Combine(temp, "packages"),
+            "--source", feed, "--source", "https://api.nuget.org/v3/index.json");
         await Run("publish", target, "--no-restore", "-p:WasmBuildNative=false", "-p:UseSharedCompilation=false", "-m:1", "-o", Path.Combine(root, "artifacts/published", name), "-v:quiet");
         if (name == "PackageConsumer") await Run(Path.Combine(root, "artifacts/published", name, name + ".dll"));
     }
@@ -101,7 +103,9 @@ async Task Smoke()
         if (receipt != await retry.Content.ReadAsStringAsync()) throw new Exception("Duplicate response was not idempotent.");
         if ((await y.GetAsync("/sample/api/surveys/" + id)).StatusCode != HttpStatusCode.NotFound) throw new Exception("X survey visible in Y.");
         (await x.GetAsync($"/survey-builder/report/{id}/{versionId}")).EnsureSuccessStatusCode();
-        (await x.GetAsync("/respond/" + id)).EnsureSuccessStatusCode();
+        var respondent = await x.GetStringAsync("/respond/" + id);
+        if (!respondent.Contains("<fieldset disabled") || !respondent.Contains("aria-busy=\"true\""))
+            throw new Exception("Prerendered form accepts input before Blazor can handle it.");
         Console.WriteLine("PASS real HTTP: native HTML publish, JWT API, BFF answers, CSRF, retry, reporting and X/Y isolation");
     }
     catch { if (!process.HasExited) process.Kill(true); await process.WaitForExitAsync(); Console.Error.WriteLine((await output) + (await errors)); throw; }

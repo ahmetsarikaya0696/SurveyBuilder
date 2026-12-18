@@ -8,9 +8,10 @@
     var id = InstanceId + "-" + path.Replace('.', '-');
     var type = field.GetProperty("type").GetString();
     var label = field.GetProperty("label").GetString();
+    var labelClass = field.TryGetProperty("hideLabel", out var hide) && hide.GetBoolean() ? "survey-visually-hidden" : null;
     if (type == "container")
     {
-        <fieldset><legend>@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="@InstanceId" /></fieldset>
+        <fieldset><legend class="@labelClass">@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="@InstanceId" /></fieldset>
     }
     else if (Answers.Visible(field))
     {
@@ -18,7 +19,7 @@
         <div class="survey-question" @key="path">
         @if (type is "radio" or "selectboxes")
         {
-            <fieldset><legend>@label @(required ? "(zorunlu)" : "")</legend>
+            <fieldset><legend class="@labelClass">@label @(required ? "(zorunlu)" : "")</legend>
             @foreach (var choice in field.GetProperty("values").EnumerateArray())
             {
                 var value = choice.GetProperty("value").GetString()!;
@@ -40,14 +41,14 @@
         else
         {
             var max = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("maxLength", out var limit) ? limit.GetInt32() : 10000;
-            <label for="@id">@label @(required ? "(zorunlu)" : "")</label>
+            <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
             @if (type == "textarea")
             {
-                <textarea id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@required" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
+                <textarea id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
             }
             else
             {
-                <input id="@id" type="text" maxlength="@max" aria-required="@required" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+                <input id="@id" type="text" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
             }
         }
         </div>

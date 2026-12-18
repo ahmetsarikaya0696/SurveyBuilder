@@ -44,10 +44,8 @@ public sealed partial class SurveyClient(HttpClient httpClient, ISurveyAccessTok
     /// <summary>Downloads one CSV page with spreadsheet formula protection.</summary>
     public async Task<byte[]> GetResponsesCsvAsync(Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default)
     {
-        var token = await tokenProvider.GetAccessTokenAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("A survey access token is required.");
         using var request = new HttpRequestMessage(HttpMethod.Get, $"api/management/surveys/{id}/versions/{versionId}/responses.csv?skip={skip}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Authorization = await Authorization(cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode) await AnswerProblem.ThrowAsync(response, cancellationToken);
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -69,16 +67,21 @@ public sealed partial class SurveyClient(HttpClient httpClient, ISurveyAccessTok
     public Task<ResponsePage> GetApplicationResponsesAsync(Guid applicationId, Guid id, Guid versionId, int skip = 0, CancellationToken cancellationToken = default) =>
         Send<ResponsePage>(HttpMethod.Get, $"api/platform/applications/{applicationId}/surveys/{id}/versions/{versionId}/responses?skip={skip}", null, cancellationToken);
 
-    private async Task<T> Send<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    private async ValueTask<AuthenticationHeaderValue> Authorization(CancellationToken cancellationToken)
     {
         var token = await tokenProvider.GetAccessTokenAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("A survey access token is required.");
+        if (string.IsNullOrWhiteSpace(token)) throw new SurveySessionException("A survey access token is required.");
+        return new AuthenticationHeaderValue("Bearer", token);
+    }
+
+    private async Task<T> Send<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Authorization = await Authorization(cancellationToken);
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode) await AnswerProblem.ThrowAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken)
-            ?? throw new InvalidOperationException("Survey API returned an empty response.");
+            ?? throw new JsonException("Survey API returned an empty response.");
     }
 }

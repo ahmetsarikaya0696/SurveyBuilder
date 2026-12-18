@@ -29,6 +29,10 @@ else
             {
                 <p class="choices">Seçenek değerleri <code>@string.Join(", ", choices)</code></p>
             }
+            @if (selected?.Condition is { } condition)
+            {
+                <p class="choices">Görünürlük koşulu <code>@condition.Path → @condition.Value</code></p>
+            }
             @if (page.Document.Editable && selected is not null)
             {
                 <label for="method">Kural şablonu</label>
@@ -152,7 +156,7 @@ else
     private void Insert()
     {
         if (selected is null || page?.Document.Editable != true) return;
-        var next = RuleText.Insert(code, analysis.Root, selected, method);
+        var next = RuleText.Insert(code, analysis.Root, selected, method, page.Document.Fields);
         if (next is null) { hint = "Kural eklemek için SurveyValidator sınıfına parametresiz bir kurucu yazın."; return; }
         if (next.Length > RuleFeedback.MaxSourceLength) { hint = "Kod uzunluk sınırına ulaştı."; return; }
         code = next;
@@ -166,7 +170,12 @@ else
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) { connected = true; StateHasChanged(); }
+        if (firstRender)
+        {
+            Buffers.Release(BufferKey);
+            connected = true;
+            StateHasChanged();
+        }
         if (focusLine) { focusLine = false; await lineInput.FocusAsync(); }
     }
     private void ReplaceLine(ChangeEventArgs e)

@@ -21,7 +21,8 @@ public sealed class SurveyReporting(IDbContextFactory<SurveyDbContext> factory, 
     {
         if (skip < 0 || take is < 1 or > 10) throw new ArgumentOutOfRangeException(nameof(take), "Use skip >= 0 and take between 1 and 10.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        await Version(db, surveyId, versionId, cancellationToken);
+        if (!await Version(db, surveyId, versionId).AnyAsync(cancellationToken))
+            throw new KeyNotFoundException("Survey version was not found.");
         var query = db.Responses.AsNoTracking().Where(r => r.VersionId == versionId);
         var total = await query.LongCountAsync(cancellationToken);
         var rows = await query.OrderBy(r => r.Id).Skip(skip).Take(take).ToListAsync(cancellationToken);
@@ -32,8 +33,9 @@ public sealed class SurveyReporting(IDbContextFactory<SurveyDbContext> factory, 
     public async Task<SurveyStatistics> GetStatisticsAsync(Guid surveyId, Guid versionId, CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var version = await Version(db, surveyId, versionId, cancellationToken);
-        var fields = Fields(Parse(version.SchemaJson).GetProperty("components"), "").ToArray();
+        var schema = await Version(db, surveyId, versionId).Select(v => v.SchemaJson)
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("Survey version was not found.");
+        var fields = Fields(Parse(schema).GetProperty("components"), "").ToArray();
         var answered = new long[fields.Length];
         var choices = fields.Select(f => f.Field.TryGetProperty("values", out var values)
             ? values.EnumerateArray().ToDictionary(v => v.GetProperty("value").GetString()!, _ => 0L)
@@ -80,11 +82,10 @@ public sealed class SurveyReporting(IDbContextFactory<SurveyDbContext> factory, 
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 
-    private async Task<VersionRow> Version(SurveyDbContext db, Guid surveyId, Guid versionId, CancellationToken ct) =>
-        await db.Versions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == versionId && v.SurveyId == surveyId &&
+    private IQueryable<VersionRow> Version(SurveyDbContext db, Guid surveyId, Guid versionId) =>
+        db.Versions.Where(v => v.Id == versionId && v.SurveyId == surveyId &&
             db.Surveys.Any(s => s.Id == surveyId && s.ApplicationId == scope.ApplicationId &&
-                db.Applications.Any(a => a.Id == s.ApplicationId && a.IsEnabled)), ct)
-        ?? throw new KeyNotFoundException("Survey version was not found.");
+                db.Applications.Any(a => a.Id == s.ApplicationId && a.IsEnabled)));
 
     private static IEnumerable<(string Path, JsonElement Field)> Fields(JsonElement components, string prefix)
     {

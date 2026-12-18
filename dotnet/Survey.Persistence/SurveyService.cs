@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -37,7 +38,12 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
     public async Task<StoredSurvey> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        return Snapshot(await Load(db, id, cancellationToken));
+        // History and reports never need the validator source or compiled assemblies.
+        return await ScopedSurvey(db, id)
+            .Select(s => new StoredSurvey(s.Id, s.ApplicationId, s.Revision,
+                s.Versions.OrderBy(v => v.Number).Select(v => new SurveyVersionSnapshot(
+                    v.Id, v.Number, v.Title, Parse(v.SchemaJson), v.Status, v.PublishedAt)).ToArray()))
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("Survey was not found.");
     }
 
     /// <summary>Edits the draft only if the caller's revision is still current.</summary>
@@ -71,7 +77,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
 
     /// <summary>
     /// Accepts one response per authenticated subject per version. An identical retry returns the receipt;
-    /// a different payload conflicts. Concurrent writes may throw DbUpdateConcurrencyException: reload and retry.
+    /// a different payload conflicts. Concurrent responses do not invalidate an editor revision.
     /// </summary>
     public async Task<ResponseReceipt> SubmitAsync(Guid surveyId, Guid versionId, string subjectId,
         JsonElement answers, CancellationToken cancellationToken = default)
@@ -80,22 +86,20 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         if (subjectId != subjectId.Trim()) throw new ArgumentException("Subject cannot have surrounding whitespace.", nameof(subjectId));
         if (subjectId.Length > 200) throw new ArgumentException("Subject exceeds 200 characters.", nameof(subjectId));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var survey = await Load(db, surveyId, cancellationToken, versionId);
-        var version = survey.Versions.SingleOrDefault(v => v.Id == versionId)
-            ?? throw new KeyNotFoundException("Survey version was not found.");
+        var target = ScopedSurvey(db, surveyId).SelectMany(s => s.Versions).Where(v => v.Id == versionId);
+        var version = await target.Select(v => new
+        {
+            v.Status, v.SchemaJson, HasRules = v.RuleSource != null, v.RuleAssembly
+        }).SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("Survey version was not found.");
         var schema = Parse(version.SchemaJson);
         SurveyContract.ValidateAnswers(schema, answers);
-        var existing = await db.Responses.SingleOrDefaultAsync(
-            r => r.VersionId == versionId && r.SubjectId == subjectId, cancellationToken);
-        if (existing is not null)
-        {
-            if (!JsonNode.DeepEquals(JsonNode.Parse(existing.AnswersJson), JsonNode.Parse(answers.GetRawText())))
-                throw new SurveyConflictException("This subject already submitted different answers.");
-            return Receipt(existing);
-        }
+        var previous = db.Responses.AsNoTracking()
+            .Where(r => r.VersionId == versionId && r.SubjectId == subjectId);
+        var existing = await previous.SingleOrDefaultAsync(cancellationToken);
+        if (existing is not null) return RetryReceipt(existing, answers);
         if (version.Status != SurveyVersionStatus.Published)
             throw new SurveyConflictException("The survey version is not accepting responses.");
-        if (version.RuleSource is not null)
+        if (version.HasRules)
         {
             if (version.RuleAssembly is not { Length: > 0 }) throw new RuleRunnerUnavailableException();
             var result = await RunRules(new("run", Assembly: version.RuleAssembly, Answers: answers), cancellationToken);
@@ -107,12 +111,33 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
             Id = Guid.NewGuid(), VersionId = versionId, SubjectId = subjectId,
             AnswersJson = answers.GetRawText(), SubmittedAt = clock.GetUtcNow()
         };
-        // Touch the same concurrency token as publication/closure. A racing closure or submission
-        // causes the entire save (including an inserted response) to roll back, never a partial write.
-        survey.Revision = Guid.NewGuid();
-        db.Responses.Add(response);
-        await db.SaveChangesAsync(cancellationToken);
-        return Receipt(response);
+        // Kurallar çalışırken kilit tutma. Kısa işlem boyunca sürümün ve uygulamanın
+        // açık kaldığını doğrula. Başka katılımcıların kayıtları taslak revizyonunu değiştirmez.
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            if (!await target.AnyAsync(v => v.Status == SurveyVersionStatus.Published, cancellationToken))
+                throw new DbUpdateConcurrencyException("Survey closed during submission.");
+            db.Responses.Add(response);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Receipt(response);
+        }
+        catch (DbUpdateException error) when (error is not DbUpdateConcurrencyException)
+        {
+            // Tekil indeks yarışını kazanan kaydı yalnızca aynı uygulama ve kullanıcı için oku.
+            var winner = await previous.Where(r => target.Any(v => v.Id == r.VersionId))
+                .SingleOrDefaultAsync(cancellationToken);
+            if (winner is null) throw;
+            return RetryReceipt(winner, answers);
+        }
+    }
+
+    private static ResponseReceipt RetryReceipt(ResponseRow existing, JsonElement answers)
+    {
+        if (!JsonNode.DeepEquals(JsonNode.Parse(existing.AnswersJson), JsonNode.Parse(answers.GetRawText())))
+            throw new SurveyConflictException("This subject already submitted different answers.");
+        return Receipt(existing);
     }
 
     private async Task<StoredSurvey> Mutate(Guid id, Guid expectedRevision, Action<SurveyDefinition> action, CancellationToken cancellationToken, Func<SurveyRow, Task>? prepare = null)

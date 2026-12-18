@@ -34,17 +34,21 @@ Canlı SQL Server ve gerçek identity provider entegrasyonu bu çalışma ortam�
 
 | Claim | Anlamı |
 |---|---|
-| `permission=survey.platform` | Merkezi uygulama kaydı yapma |
+| `permission=survey.platform` | Uygulama kaydetme ve seçilen uygulamanın sürümlerini, istatistiklerini ve yanıtlarını okuma |
 | `permission=survey.manage` | Token'ın uygulamasındaki anketleri yönetme |
+| `permission=survey.rules` | Token'ın uygulamasında kuralları okuma, sınama ve taslakta değiştirme |
 | `permission=survey.respond` | Token'ın uygulamasında anket cevaplama |
-| `application_id` | Yönetim/cevaplamada tek bir kayıtlı uygulama GUID'si |
+| `application_id` | Yönetim, kural editörü ve cevaplamada tek bir kayıtlı uygulama GUID'si |
 | `sub` | Cevaplamada tek bir doğrulanmış kullanıcı kimliği |
 
 Platform yöneticisi `POST /api/applications` ile `{code:"X",name:"X Uygulaması"}`
 kaydeder. Dönen GUID identity provider tarafında ilgili uygulamanın claim'ine bağlanır.
 Code büyük harfe normalize edilir ve benzersizdir; kimlik doğrulama yerine kullanılmaz.
 İstek gövdesindeki ApplicationId/SubjectId erişimi değiştiremez.
-Merkezi platform yetkisi tek başına uygulamaların cevaplarını okuma yetkisi sağlamaz.
+Platform yöneticisi `/api/platform/applications` altında uygulama seçerek o uygulamanın
+cevaplarını okuyabilir. Bu nedenle `survey.platform` iznini yalnızca uygulamalar arası
+raporlama yetkisi olan kişilere verin. Yönetim ve kural uçları ayrı izin ve uygulama
+kapsamı gerektirir.
 
 ## API yolları
 
@@ -55,13 +59,23 @@ Merkezi platform yetkisi tek başına uygulamaların cevaplarını okuma yetkisi
 | Taslak düzenle | `PUT /api/management/surveys/{id}/versions/{versionId}` | manage |
 | Yeni taslak | `POST /api/management/surveys/{id}/versions` | manage |
 | Yayınla / kapat | `POST /api/management/surveys/{id}/versions/{versionId}/publish` veya `/close` | manage |
+| İstatistik / yanıtlar / CSV | `GET /api/management/surveys/{id}/versions/{versionId}/statistics`, `/responses` veya `/responses.csv` | manage |
+| Kural belgesini oku / taslağa kaydet | `GET / PUT /api/developer/surveys/{id}/versions/{versionId}/rules/` | rules |
+| Kuralı derle veya örnekle sına | `POST /api/developer/surveys/{id}/versions/{versionId}/rules/check` | rules |
+| Uygulama listesi | `GET /api/platform/applications/` | platform |
+| Uygulama raporları | `GET /api/platform/applications/{applicationId}/surveys/{id}/versions/{versionId}/statistics` veya `/responses` | platform |
 | Yayındaki sürüm | `GET /api/surveys/{id}` | respond |
 | Cevap | `POST /api/surveys/{id}/versions/{versionId}/responses` | respond |
 
-Yönetim değişiklikleri son `revision` GUID'sini taşır. Cevap gövdesi `{answers:{...}}`.
-Liste sayfalıdır: `skip >= 0`, `take=1..100`; varsayılan 25.
+Yönetim ve kural değişiklikleri son `revision` GUID'sini taşır. Cevap kaydı bu değeri
+değiştirmez. Cevap gövdesi `{"answers":{}}` biçimindedir. Aynı kullanıcı aynı sürüme
+aynı cevabı tekrar gönderirse ilk makbuzu alır. Farklı bir cevap gönderirse 409 döner.
+Anket listesinde `skip >= 0` ve `take=1..100` kullanılır. Varsayılan sayfa boyutu 25,
+cevap listesinde ise en fazla 10'dur.
 Başka uygulamanın kaydı 404, eksik/yanlış izin 403, giriş yoksa 401, doğrulama 400,
-eşzamanlı değişiklik 409, 300 KiB üstü HTTP gövdesi 413 döner. Şema/cevap başına
+eşzamanlı değişiklik 409, 300 KiB üstü HTTP gövdesi 413 döner. Özel kuralın reddettiği
+cevap veya yayım sırasında derlenemeyen kural için 422, kural işçisine erişilemediğinde
+503 döner. Şema/cevap başına
 256 KiB ve JSON derinlik sınırları ayrıca uygulanır. Hata mesajları token/DB bilgisi içermez.
 
 ## Eski verinin sahipliği

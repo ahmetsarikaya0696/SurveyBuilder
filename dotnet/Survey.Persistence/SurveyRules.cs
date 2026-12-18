@@ -68,7 +68,11 @@ public sealed partial class SurveyService
                 var choices = field.TryGetProperty("values", out var values)
                     ? values.EnumerateArray().Select(v => v.GetProperty("value").GetString()!).ToArray()
                     : null;
-                yield return new(path, type == "selectboxes" ? "string[]" : "string?", field.GetProperty("label").GetString()!, choices);
+                var condition = field.TryGetProperty("conditional", out var visible)
+                    ? new RuleCondition(visible.GetProperty("when").GetString()!, visible.GetProperty("eq").GetString()!)
+                    : null;
+                yield return new(path, type == "selectboxes" ? "string[]" : "string?", field.GetProperty("label").GetString()!, choices)
+                    { Condition = condition };
             }
         }
     }

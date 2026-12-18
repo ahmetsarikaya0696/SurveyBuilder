@@ -1,7 +1,7 @@
 # SurveyBuilder — C# / Razor / Blazor
 
 Merkezi API ve SQL Server üzerinde uygulama kapsamlı anket tasarlama, yayınlama,
-cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.1**.
+cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.2**.
 
 **Python, Node.js, npm, Form.io ve özel JavaScript kodu yoktur.** Paket üretimi ve
 bütün testler .NET SDK ile çalışır. MVC tasarımcısı normal HTML form gönderimleriyle
@@ -22,8 +22,8 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 
 ```sh
 dotnet msbuild dotnet/Survey.Pack.proj
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.1 --source ./artifacts/packages
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.1 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.2 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.2 --source ./artifacts/packages
 ```
 
 Paketler `artifacts/packages` dizininde oluşur. Normal .NET/NuGet bağımlılıkları restore edilir;
@@ -112,7 +112,9 @@ public sealed class SurveyValidator : AbstractValidator<Answers>
 
 Yazarken Roslyn sözdizimi hatasının kodunu, satırını ve sütununu gösterir.
 Hata satırını seçerek düzenleyebilir, alan yolunu tamamlayabilir veya alan
-listesinden kural ekleyebilirsiniz. **Derle** tipleri ve FluentValidation çağrılarını
+listesinden kural ekleyebilirsiniz. Koşullu sorularda şablon, tekli veya çoklu
+seçimin görünürlük koşulunu `When` ile ekler. Şemayı sonradan değiştirirseniz
+mevcut koddaki koşulu da kontrol edin. **Derle** tipleri ve FluentValidation çağrılarını
 da denetler. **Örnekle çalıştır** JSON cevabını geçerli metinle sınar ve alan
 hatalarını gösterir. Örnek test cevap kaydı oluşturmaz. `When`, `MustAsync`,
 `RuleForEach`, `RuleSet` ve aynı belgede yazılan yardımcı validator'lar kullanılabilir.
@@ -143,7 +145,9 @@ builder.Services.AddSurveyBffClient(new Uri(builder.HostEnvironment.BaseAddress)
 
 BFF için sunucu host'u `AddSurveyIntegration` kullanır. Token tarayıcıya taşınmaz.
 Örnek `/wasm` gibi alt yolda sunuluyorsa BFF kök adresini açıkça belirtin.
-Blazor framework script'i dışında uygulamaya ait script/style kopyalamak gerekmez.
+Host sayfasında Blazor'un ürettiği `{UygulamaAdı}.styles.css` dosyasını yükleyin.
+Bu dosya, etiketleri ekran okuyucularda erişilebilir tutan bileşen stillerini içerir.
+El ile stil veya betik kopyalamanız gerekmez.
 
 ## Özellikler ve uyumluluk
 
@@ -156,7 +160,10 @@ Blazor framework script'i dışında uygulamaya ait script/style kopyalamak gere
   gösterir; gerçek etkileşim Blazor cevaplayıcıdadır.
 - Sunucu alanları ve cevapları yeniden doğrular. Keyfi JavaScript, HTML ve uzak veri yoktur.
 - JWT `application_id` ve `sub` kapsamı; X uygulaması Y anketlerini göremez.
-- Kullanıcı/sürüm başına tek cevap, aynı içeriğe idempotent tekrar, eşzamanlı işlem kontrolü.
+- Her kullanıcı bir sürüme bir kez cevap verebilir. Aynı cevap tekrar gönderilirse ilk
+  makbuz döner. Katılımcıların cevapları açık taslağın düzenleme revizyonunu değiştirmez.
+- Taslak varken yayımdaki sürümü kapatabilirsiniz. Kaydedilmemiş taslak değişiklikleri
+  açık formda korunur. Kalıcı olması için taslağı kaydedin.
 - Sayfalı rapor ve formül enjeksiyonuna karşı korumalı CSV.
 
 ## .NET doğrulama ve yerel örnek

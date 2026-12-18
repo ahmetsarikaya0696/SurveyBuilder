@@ -13,6 +13,8 @@ var id = Guid.NewGuid();
 var callbacks = 0;
 var component = context.RenderComponent<SurveyForm>(p => p.Add(x => x.SurveyId, id).Add(x => x.OnCompleted, _ => callbacks++));
 component.WaitForAssertion(() => Equal(false, component.Find("button").HasAttribute("disabled")));
+Equal(false, component.Find("section > fieldset").HasAttribute("disabled"));
+Equal("false", component.Find("section").GetAttribute("aria-busy"));
 component.Find("button").Click();
 component.WaitForAssertion(() => { Equal(1, callbacks); Equal(true, component.Find("button").HasAttribute("disabled")); });
 Equal(1, transport.Posts);
@@ -34,7 +36,7 @@ transport.Schema = JsonSerializer.SerializeToElement(new
 {
     display = "form", components = new object[] {
         new { type = "radio", key = "choice", label = "Seçim", input = true, values = new[] { new { value = "yes", label = "Evet" }, new { value = "no", label = "Hayır" } }, validate = new { required = true } },
-        new { type = "container", key = "group", label = "Grup", input = true, tree = true, components = new object[] {
+        new { type = "container", key = "group", label = "Grup", hideLabel = true, input = true, tree = true, components = new object[] {
             new { type = "textarea", key = "comment", label = "Açıklama", input = true, validate = new { required = true, maxLength = 20 }, conditional = new { show = true, when = "choice", eq = "no" } },
             new { type = "selectboxes", key = "features", label = "Özellikler", input = true, values = new[] { new { value = "a", label = "A" }, new { value = "b", label = "B" } } }
         } }
@@ -66,6 +68,26 @@ component.WaitForAssertion(() => Equal(true, component.Find("[role=alert]").Text
 component.Find("input[value=no]").Change("no");
 Equal(0, component.FindAll("[role=alert]").Count);
 Console.WriteLine("PASS respondent sees rule field and message and can correct the rejected answer");
+Equal("Grup", component.Find("legend.survey-visually-hidden").TextContent);
+transport.RuleRejection = false;
+transport.NextFailure = new TaskCanceledException("load timeout");
+component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.WaitForAssertion(() => Equal(true, component.Find("[role=status]").TextContent.Contains("zaman aşımı")));
+component.FindAll("button").Single(b => b.TextContent == "Tekrar yükle").Click();
+component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
+component.Find("input[value=no]").Change("no");
+component.Find("textarea").Input("Keep my text");
+foreach (var failure in new Exception[] { new TaskCanceledException(), new InvalidOperationException(), new JsonException() })
+{
+    transport.NextFailure = failure;
+    component.Find("section > button").Click();
+    component.WaitForAssertion(() => Equal(false, component.Find("section > button").HasAttribute("disabled")));
+    Equal(true, component.Find("[role=status]").TextContent.Length > 0);
+}
+component.Find("section > button").Click();
+component.WaitForAssertion(() => Equal(true, component.Find("section > button").HasAttribute("disabled")));
+Equal("Keep my text", transport.LastAnswers.GetProperty("group").GetProperty("comment").GetString());
+Console.WriteLine("PASS timeouts, expired credentials and invalid responses retain answers and permit retry");
 component.Dispose();
 if (context.JSInterop.Invocations.Count != 0) throw new Exception("Native renderer invoked JavaScript.");
 Console.WriteLine("PASS native renderer never invokes JavaScript");
@@ -74,6 +96,7 @@ static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Eq
 sealed class TokenProvider : ISurveyAccessTokenProvider { public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken) => ValueTask.FromResult("test-token"); }
 sealed class TestTransport : HttpMessageHandler
 {
+    public Exception? NextFailure { get; set; }
     public bool RuleRejection { get; set; }
     public int Posts { get; private set; }
     public bool FailSubmission { get; set; }
@@ -81,6 +104,7 @@ sealed class TestTransport : HttpMessageHandler
     public JsonElement LastAnswers { get; private set; }
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (NextFailure is { } error) { NextFailure = null; throw error; }
         if (request.Method == HttpMethod.Get)
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyVersion(Guid.NewGuid(), 1, "Anket", Schema, SurveyStatus.Published, DateTimeOffset.UtcNow)) };
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));

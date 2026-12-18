@@ -137,6 +137,22 @@ Run("conditional comments require selected text and reject hidden answers", () =
         Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(bad)));
     }
 });
+Run("stable identifiers reject a trailing newline", () =>
+{
+    var schema = JsonNode.Parse(ContractSchema().GetRawText())!;
+    schema["components"]![0]!["key"] = "service\n";
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(schema)));
+});
+Run("hidden checkbox answers also reject duplicate properties", () =>
+{
+    var schema = JsonNode.Parse(ContractSchema().GetRawText())!;
+    var choices = schema["components"]![1]!["components"]![0]!;
+    choices["conditional"] = new JsonObject { ["show"] = true, ["when"] = "service.selection", ["eq"] = "no" };
+    using var answers = JsonDocument.Parse("""
+        {"service":{"selection":"yes","comment":"OK"},"features":{"selection":{"speed":false,"speed":false}}}
+        """);
+    Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(JsonSerializer.SerializeToElement(schema), answers.RootElement));
+});
 Console.WriteLine($"Passed {count} domain tests.");
 
 void Run(string name, Action test) { test(); count++; Console.WriteLine($"PASS {name}"); }

@@ -13,7 +13,14 @@ public sealed record RuleDiagnostic(string Code, string Message, int Line, int C
 public sealed record AnswerIssue(string Field, string Message);
 
 /// <summary>Şemadan türetilen C# alan yolu ve özellik tipi.</summary>
-public sealed record RuleField(string Path, string Type, string Label, string[]? Choices = null);
+public sealed record RuleField(string Path, string Type, string Label, string[]? Choices = null)
+{
+    /// <summary>Alan yalnızca bu sorunun belirtilen seçeneği seçildiğinde görünür.</summary>
+    public RuleCondition? Condition { get; init; }
+}
+
+/// <summary>Şemadaki görünürlük koşulunun tam alan yolu ve seçenek anahtarı.</summary>
+public sealed record RuleCondition(string Path, string Value);
 
 /// <summary>Yalnızca yetkili geliştiricinin görebildiği, sürüme ait editör belgesi.</summary>
 public sealed record RuleDocument(Guid Revision, int Version, string Title, bool Editable, string Source, RuleField[] Fields);

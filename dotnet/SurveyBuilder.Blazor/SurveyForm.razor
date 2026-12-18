@@ -1,19 +1,20 @@
+@using System.Net
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components
 @using SurveyBuilder.Client
 @implements IDisposable
 @inject ISurveyRespondentClient Client
 
-<section aria-label="Anket cevaplama" aria-busy="@busy">
+<section aria-label="Anket cevaplama" aria-busy="@(!interactive || busy ? "true" : "false")">
     @if (version is not null && answers is not null)
     {
         <h2>@version.Title</h2>
-        <fieldset disabled="@(busy || completed)">
+        <fieldset disabled="@(!interactive || busy || completed)">
             <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="@instanceId" Changed="OnChanged" />
         </fieldset>
     }
-    <button type="button" disabled="@(busy || version is null || completed)" @onclick="SubmitAsync">Gönder</button>
-    @if (loadFailed) { <button type="button" @onclick="LoadAsync">Tekrar yükle</button> }
+    <button type="button" disabled="@(!interactive || busy || version is null || completed)" @onclick="SubmitAsync">Gönder</button>
+    @if (loadFailed) { <button type="button" disabled="@(!interactive)" @onclick="LoadAsync">Tekrar yükle</button> }
     @if (issues.Length > 0)
     {
         <ul role="alert" aria-label="Düzeltilecek cevaplar">
@@ -33,8 +34,16 @@
     private SurveyAnswers? answers;
     private CancellationTokenSource? operation;
     private Guid? loadedId;
-    private bool busy, completed, disposed, loadFailed;
+    private bool interactive, busy, completed, disposed, loadFailed;
     private string message = "Anket yükleniyor…";
+    // Prerendered controls cannot accept input until Blazor attaches event handlers.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        interactive = true;
+        StateHasChanged();
+    }
+
     protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId) await LoadAsync(); }
     private async Task LoadAsync()
     {
@@ -48,8 +57,18 @@
             answers = new(result.Schema); version = result; message = "";
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
-        { if (current == operation) { message = "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."; loadFailed = true; } }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (current != operation || disposed) return;
+            loadFailed = true;
+            message = e switch
+            {
+                OperationCanceledException => "Anket yüklenirken zaman aşımı oluştu. Tekrar deneyin.",
+                SurveyApiException { StatusCode: HttpStatusCode.NotFound } => "Bu anket şu anda yayında değil.",
+                SurveyApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => "Ankete erişmek için oturumunuzu ve yetkinizi kontrol edin.",
+                _ => "Anket yüklenemedi. Erişim yetkinizi ve bağlantınızı kontrol edin."
+            };
+        }
         finally { if (current == operation) busy = false; }
     }
     private void OnChanged() { issues = []; message = ""; }
@@ -70,7 +89,19 @@
         {
             if (current == operation) { issues = error.Issues; message = "İşaretli cevapları düzeltip tekrar gönderin."; }
         }
-        catch (HttpRequestException) { if (current == operation) message = "Cevap kaydedilemedi. Zorunlu alanları, bağlantıyı ve güncel sürümü kontrol edin."; }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (current != operation || disposed) return;
+            message = e switch
+            {
+                OperationCanceledException => "Gönderim zaman aşımına uğradı. Aynı cevaplarla tekrar deneyin.",
+                SurveyApiException { StatusCode: HttpStatusCode.Conflict } => "Bu sürüm kapandı veya farklı bir cevabınız zaten kayıtlı.",
+                SurveyApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
+                    or InvalidOperationException => "Gönderim için oturumunuzu ve yetkinizi kontrol edin.",
+                SurveyApiException { StatusCode: HttpStatusCode.ServiceUnavailable } => "Doğrulama hizmetine ulaşılamadı. Cevaplarınız bu ekranda korunuyor.",
+                _ => "Cevap kaydedilemedi. Zorunlu alanları, bağlantıyı ve güncel sürümü kontrol edin."
+            };
+        }
         finally { if (current == operation) busy = false; }
         if (receipt is not null && !disposed && current == operation) await OnCompleted.InvokeAsync(receipt);
     }

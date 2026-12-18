@@ -32,6 +32,24 @@ internal static class RuleEditorChecks
         editor.Find("#rule-code").Input(prefix);
         editor.FindAll(".completions button").Single(b => b.TextContent == "@class").Click();
         if (!editor.Find(".syntax").TextContent.StartsWith(prefix + "@class")) throw new Exception("Field completion failed.");
+        var conditional = doc with { Fields = [
+            new("group.class", "string?", "Tercih", ["yes", "no"]),
+            new("items", "string[]", "Özellikler", ["a", "b"]),
+            new("details", "string?", "Açıklama") { Condition = new("group.class", "no") },
+            new("other", "string?", "Diğer") { Condition = new("items", "b") }
+        ] };
+        var conditionalKey = buffers.Open(page with { Document = conditional });
+        using var snippets = context.RenderComponent<RuleEditor>(p => p.Add(c => c.BufferKey, conditionalKey));
+        foreach (var index in new[] { 2, 3 })
+        {
+            snippets.FindAll(".fields button")[index].Click();
+            snippets.Find(".insert").Click();
+        }
+        var generated = snippets.Find(".syntax").TextContent;
+        if (!generated.Contains("RuleFor(x => x.details).NotEmpty().When(x => x.group.@class == \"no\");") ||
+            !generated.Contains("RuleFor(x => x.other).NotEmpty().When(x => x.items.Contains(\"b\"));") ||
+            snippets.FindAll(".problems button").Count != 0) throw new Exception("Template lost a visibility condition.");
+        Console.WriteLine("PASS rule templates respect single and multi-choice visibility conditions");
         Console.WriteLine("PASS rule editor filters fields, completes nested members, locates syntax errors and applies line corrections");
     }
 }
