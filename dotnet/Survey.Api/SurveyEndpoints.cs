@@ -33,18 +33,24 @@ public static class SurveyEndpoints
                 _ => throw new InvalidOperationException("Unsupported Survey:RuleRunner configuration.")
             };
         });
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<ISurveyUserContext, ClaimsSurveyUserContext>();
         services.AddAuthorization(options =>
         {
-            options.AddPolicy("SurveyPlatformAdmin", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.platform"));
-            options.AddPolicy("SurveyRuleDeveloper", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.rules").RequireAssertion(c => HasScope(c.User)));
-            options.AddPolicy("SurveyManager", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.manage").RequireAssertion(c => HasScope(c.User)));
-            options.AddPolicy("SurveyRespondent", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.respond").RequireAssertion(c => HasScope(c.User) && ValidSubject(c.User)));
+            options.AddPolicy("SurveyPlatformAdmin", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                c.Resource is HttpContext http && Current(http).Allows("survey.platform")));
+            options.AddPolicy("SurveyRuleDeveloper", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                c.Resource is HttpContext http && Current(http).Allows("survey.rules")));
+            options.AddPolicy("SurveyManager", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                c.Resource is HttpContext http && Current(http).Allows("survey.manage")));
+            options.AddPolicy("SurveyRespondent", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                c.Resource is HttpContext http && Current(http).Allows("survey.respond")));
         });
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.MaxDepth = 30);
         return services;
     }
 
-    /// <summary>Maps bearer-token endpoints. Cookie-based hosts should proxy through their own antiforgery-protected BFF.</summary>
+    /// <summary>Maps authenticated endpoints. Cookie-based hosts should proxy through their own antiforgery-protected BFF.</summary>
     public static void MapSurveyApi(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/health/live", () => Results.Ok(new { status = "live" })).AllowAnonymous();
@@ -118,24 +124,17 @@ public static class SurveyEndpoints
         respondent.MapGet("/{id:guid}", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).GetPublishedAsync(id, ct)));
         respondent.MapPost("/{id:guid}/versions/{versionId:guid}/responses", async (Guid id, Guid versionId, SubmitResponse request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
-            Results.Ok(await Service(context, factory).SubmitAsync(id, versionId, context.User.FindFirstValue("sub")!, request.Answers, ct)));
+            Results.Ok(await Service(context, factory).SubmitAsync(id, versionId, Current(context).UserId!, request.Answers, ct)));
     }
 
     private static SurveyReporting Reports(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
-        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)));
+        new(factory, new(Current(context).ApplicationId));
 
     private static SurveyService Service(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
-        new(factory, new(Guid.Parse(context.User.FindFirstValue("application_id")!)), ruleRunner: context.RequestServices.GetRequiredService<IRuleRunner>());
+        new(factory, new(Current(context).ApplicationId), ruleRunner: context.RequestServices.GetRequiredService<IRuleRunner>());
 
-    private static bool HasScope(ClaimsPrincipal principal) => principal.FindAll("application_id").Count() == 1 &&
-        Guid.TryParse(principal.FindFirstValue("application_id"), out var id) && id != Guid.Empty;
-
-    private static bool ValidSubject(ClaimsPrincipal principal)
-    {
-        var subjects = principal.FindAll("sub").ToArray();
-        return subjects.Length == 1 && !string.IsNullOrWhiteSpace(subjects[0].Value) &&
-            subjects[0].Value.Length <= 200 && subjects[0].Value == subjects[0].Value.Trim();
-    }
+    private static ISurveyUserContext Current(HttpContext http) =>
+        http.RequestServices.GetRequiredService<ISurveyUserContext>();
 }
 
 public sealed record RegisterApplication(string Code, string Name);
