@@ -15,6 +15,7 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 |---|---|
 | SurveyBuilder.Client | Merkezi HTTP istemcisi, DTO, C# sözleşme/cevap doğrulama, WASM BFF istemcisi |
 | SurveyBuilder.Mvc | Razor anket tasarımcısı, C# validasyon editörü, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
+| SurveyBuilder.Api | Bağımsız .NET 10 API, SQL Server ve EF Core migration desteği (yerel sürüm 0.3.0-local.2) |
 | SurveyBuilder.Blazor | Metin, seçim, koşul ve grup alanlarını C# ile çizen SurveyForm |
 
 .NET 10 host'larda kullanılabilir. Kaynaktan üretim SDK'sı
@@ -204,7 +205,7 @@ dotnet run --project dotnet/Survey.Verify
 ```
 
 C# runner domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
-üç NuGet paketini ve temiz Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
+dört NuGet paketini ve temiz API/Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
 CI bunu Docker olmadan doğrudan .NET 10 SDK üzerinde yürütür. SQL Server CI job'u
 ayrıca gerçek migration, concurrency, readiness ve Docker işçisiyle kural yaşam döngüsünü sınar.
 bUnit native Blazor etkileşimlerini test eder; bu sürümde gerçek tarayıcı otomasyonu yoktur.
@@ -287,3 +288,20 @@ sunucular için başka bir cgroup kurulum yöntemi gerekecektir.
 `bash scripts/test-linux-sandbox.sh` komutu yalnızca temel Linux namespace
 ve dosya sistemi görünürlüğü smoke testidir; gerçek RuleWorker, seccomp
 ve cgroup sınırlarını doğrulamaz. Bu nedenle üretim onayı yerine geçmez.
+
+## Merkezi API paketini yerelde deneme
+
+```powershell
+dotnet pack dotnet/SurveyBuilder.Api -o artifacts/packages
+dotnet restore dotnet/samples/Survey.Api.Local --source ./artifacts/packages --source https://api.nuget.org/v3/index.json
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+$env:ConnectionStrings__Survey = "Server=(localdb)\MSSQLLocalDB;Database=SurveyLocalTest;Integrated Security=True;TrustServerCertificate=True"
+dotnet run --project dotnet/samples/Survey.Api.Local --no-restore -- --migrate-survey
+dotnet run --project dotnet/samples/Survey.Api.Local --no-restore -- --urls https://localhost:7043
+```
+
+Bu örnek LocalDB ve geliştirme HTTPS sertifikası gerektirir. Kendi SQL Server bağlantınız için ayrı bir test veritabanı seçin.
+Örnek giriş sağlamaz. Üretimde Local şemasını kendi kimlik doğrulamanızla değiştirin.
+[Host entegrasyonu](dotnet/HOST-AUTH.md) ve [örnek kayıtlar](dotnet/samples/Survey.Api.Local/Program.cs).
+Paket Core ve Persistence kaynaklarını içerir. Bu projelere aynı hostta ayrıca referans vermeyin.
+Yayın öncesinde NuGet Trusted Publishing kapsamına SurveyBuilder.Api ekleyin.
