@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Print SDK and restore diagnostics
+        run: |
+          dotnet --info
+          dotnet restore dotnet/Survey.Verify/Survey.Verify.csproj --verbosity normal
       - name: Verify without Docker
         run: dotnet run --project dotnet/Survey.Verify -- "$PWD"
       - uses: actions/upload-artifact@v4
@@ -43,6 +47,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Print SDK and SQL Server readiness
+        run: |
+          dotnet --info
+          for i in $(seq 1 30); do
+            if bash -c 'echo > /dev/tcp/127.0.0.1/1433' 2>/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - run: dotnet build dotnet/Survey.Persistence.Tests -p:UseSharedCompilation=false -m:1
       - run: dotnet dotnet/Survey.Persistence.Tests/bin/Debug/net10.0/Survey.Persistence.Tests.dll
       - run: dotnet build dotnet/Survey.Api.Tests -p:UseSharedCompilation=false -m:1
