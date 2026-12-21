@@ -18,10 +18,15 @@ internal sealed class BubblewrapRuleRunner(IConfiguration configuration) : IRule
     public async Task<RuleOutput> RunAsync(RuleJob job, CancellationToken cancellationToken)
     {
         if (!OperatingSystem.IsLinux()) throw new RuleRunnerUnavailableException();
+        // This backend is not hardened until the deployment provides resource control.
+        // Explicitly require an operator acknowledgement; never silently select it.
+        if (!string.Equals(configuration["Survey:Sandbox:EnableExperimental"], "true", StringComparison.OrdinalIgnoreCase))
+            throw new RuleRunnerUnavailableException();
         var root = configuration["Survey:Sandbox:Rootfs"];
         if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root) ||
             !Directory.Exists(root) || !File.Exists(Path.Combine(root, "worker/Survey.RuleWorker.dll")) ||
-            !File.Exists(Path.Combine(root, "usr/bin/dotnet")))
+            !File.Exists(Path.Combine(root, "usr/bin/dotnet")) ||
+            (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
             throw new RuleRunnerUnavailableException();
 
         if (!await slots.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken))
