@@ -2,7 +2,7 @@
 
 ## Kurulum ve uyumluluk
 
-Merkezi API .NET 8 + EF Core 8 + SQL Server kullanır. Client, MVC ve Blazor paketleri
+Merkezi API .NET 10 + EF Core 10 + SQL Server kullanır. Client, MVC ve Blazor paketleri
 `0.3.0-preview.2` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
 MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
 Önce merkezi API'yi güncelleyin, ardından üç paketi birlikte yükseltin. Önceki istemci
@@ -41,7 +41,7 @@ docker build -f dotnet/Survey.RuleWorker/Dockerfile -t survey-rule-worker:1 .
 
 Her derleme, örnek test veya kurallı cevap için ayrı, ağsız, salt okunur bir Linux
 container'ı kullanılır. İşçi yalnızca o işin girdisini alır. API'nin SQL bağlantısı,
-host token'ı ve dosya sistemi işçiye verilmez. Validator, .NET 8 temel kitaplıklarını
+host token'ı ve dosya sistemi işçiye verilmez. Validator, .NET 10 temel kitaplıklarını
 ve imajdaki FluentValidation 12.1.1'i kullanır. Kod içinden uygulama DI servislerine
 veya dış API'lere erişim sağlanmaz. İşçi başına 1 CPU, 512 MiB bellek ve 9 saniye;
 API örneği başına dört etkin iş sınırı uygulanır. İşçi yanıt veremezse sunucu 503
