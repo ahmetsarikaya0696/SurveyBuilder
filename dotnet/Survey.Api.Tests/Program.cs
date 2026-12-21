@@ -58,6 +58,12 @@ try
         using var missing = Request(HttpMethod.Get, "/api/management/surveys/", "missing");
         Equal(HttpStatusCode.Forbidden, (await http.SendAsync(missing)).StatusCode);
     });
+    await Run("host credentials work without a Bearer token", async () =>
+    {
+        var custom = SurveyClient.WithAuthentication(http, new HostAuthentication());
+        var items = await custom.ListAsync();
+        Equal(0, items.Count);
+    });
     SurveyDetails survey = null!;
     await Run("typed client creates and lists only its application's surveys", async () =>
     {
@@ -212,6 +218,16 @@ static async Task Failure(HttpStatusCode expected, Func<Task> action)
     try { await action(); } catch (SurveyApiException error) { Equal(expected, error.StatusCode!.Value); return; }
     throw new Exception($"Expected HTTP {expected}.");
 }
+sealed class HostAuthentication : ISurveyAuthenticationProvider
+{
+    public Task AuthenticateAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        request.Headers.Authorization = new AuthenticationHeaderValue("TestHost", "X.manage");
+        return Task.CompletedTask;
+    }
+}
+
 sealed class TestToken : ISurveyAccessTokenProvider
 {
     public string Value { get; set; } = "X.manage";
@@ -224,6 +240,7 @@ sealed class TestAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> opt
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Headers.Authorization.ToString().Replace("Bearer ", "", StringComparison.Ordinal);
+        if (token == "TestHost X.manage") token = "X.manage";
         List<Claim> claims = [];
         if (token == "platform") claims.Add(new("permission", "survey.platform"));
         else if (token == "missing") claims.Add(new("permission", "survey.manage"));
