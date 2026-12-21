@@ -245,7 +245,7 @@ Linux'ta Docker daemon kullanmadan worker başlatılabilir. Örnek:
 {
   "Survey": {
     "RuleRunner": "Bubblewrap",
-    "Sandbox": { "Rootfs": "/opt/survey-rule-rootfs" }
+    "Sandbox": { "Rootfs": "/opt/survey-rule-rootfs", "EnableExperimental": "true" }
   }
 }
 ```
@@ -266,3 +266,9 @@ namespace desteği, rootfs izinleri, seccomp ve cgroup limitleri ayrıca
 değerlendirilmelidir. Bwrap kurulumu veya izolasyon başarısızsa çağrı
 fail-closed olur. Windows'ta desteklenmez.
 
+
+**Experimental güvenlik kilidi:** Bubblewrap backend yalnızca
+`Survey:Sandbox:EnableExperimental=true` açıkça verildiğinde çalışır.
+Bu anahtar güvenliğe ilişkin sertifikasyon değildir. Kernel izolasyonu,
+seccomp/cgroup ve adversarial entegrasyon testleri tamamlanana kadar
+üretimde güvenilmeyen kodu bu backend'e yönlendirmeyin.
