@@ -1,6 +1,6 @@
 <Project DefaultTargets="Pack">
   <PropertyGroup><Configuration Condition="'$(Configuration)' == ''">Release</Configuration></PropertyGroup>
-  <ItemGroup><Packages Include="$(MSBuildThisFileDirectory)SurveyBuilder.Client/SurveyBuilder.Client.csproj;$(MSBuildThisFileDirectory)SurveyBuilder.Mvc/SurveyBuilder.Mvc.csproj;$(MSBuildThisFileDirectory)SurveyBuilder.Blazor/SurveyBuilder.Blazor.csproj" /></ItemGroup>
+  <ItemGroup><Packages Include="$(MSBuildThisFileDirectory)SurveyBuilder.Client/SurveyBuilder.Client.csproj;$(MSBuildThisFileDirectory)SurveyBuilder.Mvc/SurveyBuilder.Mvc.csproj;$(MSBuildThisFileDirectory)SurveyBuilder.Blazor/SurveyBuilder.Blazor.csproj;$(MSBuildThisFileDirectory)SurveyBuilder.Api/SurveyBuilder.Api.csproj" /></ItemGroup>
   <Target Name="Pack">
     <MSBuild Projects="@(Packages)" Targets="Restore" />
     <MSBuild Projects="@(Packages)" Targets="Pack" Properties="Configuration=$(Configuration);PackageOutputPath=$(MSBuildThisFileDirectory)../artifacts/packages;UseSharedCompilation=false" />
