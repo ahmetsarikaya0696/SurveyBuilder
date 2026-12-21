@@ -1,0 +1,97 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
+using Survey.Api;
+
+namespace SurveyIntegration;
+
+public enum SurveyMode { InProcess = 1, Remote }
+
+public sealed class SurveyHostingOptions
+{
+    public SurveyMode Mode { get; set; }
+    public string Management { get; set; } = "";
+    public string Respondent { get; set; } = "";
+    public string Rules { get; set; } = "";
+    public string Platform { get; set; } = "";
+    public string Health { get; set; } = "";
+    internal string[] Policies => [Management, Respondent, Rules, Platform, Health];
+}
+
+public static class SurveyHosting
+{
+    private sealed class ProtectedRoute { }
+
+    public static IServiceCollection AddHostedSurveys(this IServiceCollection services, IConfiguration config)
+    {
+        var section = config.GetRequiredSection("Survey:Hosting");
+        var mode = section.GetValue<SurveyMode>("Mode");
+        services.AddOptions<SurveyHostingOptions>().Bind(section)
+            .Validate(o => Enum.IsDefined(o.Mode) && o.Mode == mode, "Missing or changed Survey hosting mode. Restart required.")
+            .Validate(o => o.Mode == SurveyMode.Remote || o.Policies.All(p => !string.IsNullOrWhiteSpace(p)),
+                "All five host policy names are required.")
+            .ValidateOnStart();
+        if (mode == SurveyMode.InProcess)
+        {
+            services.AddAntiforgery();
+            services.AddSurveyApi(config);
+        }
+        return services;
+    }
+
+    // Call after routing, authentication and authorization.
+    public static async Task MapHostedSurveysAsync(this WebApplication app)
+    {
+        var o = app.Services.GetRequiredService<IOptions<SurveyHostingOptions>>().Value;
+        if (o.Mode == SurveyMode.Remote) return;
+        var provider = app.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        var map = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SurveyManager"] = o.Management, ["SurveyRespondent"] = o.Respondent,
+            ["SurveyRuleDeveloper"] = o.Rules, ["SurveyPlatformAdmin"] = o.Platform
+        };
+        foreach (var name in o.Policies)
+            if (map.ContainsKey(name) || await provider.GetPolicyAsync(name) is null)
+                throw new InvalidOperationException($"Unknown or reserved MVC policy: {name}");
+
+        app.UseWhen(ctx => ctx.GetEndpoint()?.Metadata.GetMetadata<ProtectedRoute>() != null, branch =>
+        {
+            branch.UseMiddleware<SurveyHttpBoundary>();
+            branch.Use(async (ctx, next) =>
+            {
+                if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)
+                    && !await ctx.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(ctx))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    return;
+                }
+                await next(ctx);
+            });
+        });
+
+        var group = app.MapGroup("/survey-service");
+        group.MapSurveyApi();
+        ((IEndpointConventionBuilder)group).Finally(endpoint =>
+        {
+            var metadata = endpoint.Metadata;
+            var policies = metadata.OfType<IAuthorizeData>().Select(a => a.Policy)
+                .Where(p => p != null && map.ContainsKey(p)).Distinct().ToArray();
+            var path = (endpoint as RouteEndpointBuilder)?.RoutePattern.RawText;
+            string policy;
+            if (path is "/survey-service/health/live" or "/survey-service/health/ready")
+            {
+                foreach (var item in metadata.OfType<IAllowAnonymous>().ToArray()) metadata.Remove(item);
+                policy = o.Health;
+            }
+            else
+            {
+                if (metadata.OfType<IAllowAnonymous>().Any() || policies.Length != 1)
+                    throw new InvalidOperationException($"Unclassified Survey endpoint: {path}");
+                policy = map[policies[0]!];
+            }
+            metadata.Add(new AuthorizeAttribute(policy));
+            metadata.Add(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+            metadata.Add(new ProtectedRoute());
+        });
+    }
+}
