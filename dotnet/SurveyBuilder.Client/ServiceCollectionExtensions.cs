@@ -16,7 +16,7 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers the client. Register ISurveyAccessTokenProvider separately using the host's identity infrastructure.</summary>
+    /// <summary>Registers the client. Register ISurveyAuthenticationProvider or ISurveyAccessTokenProvider separately using the host's identity infrastructure.</summary>
     public static IHttpClientBuilder AddSurveyClient(this IServiceCollection services, Uri baseAddress)
     {
         ArgumentNullException.ThrowIfNull(baseAddress);
@@ -26,11 +26,15 @@ public static class ServiceCollectionExtensions
             throw new ArgumentException("Use an absolute HTTPS address (HTTP only on loopback), without credentials, query or fragment.", nameof(baseAddress));
         var normalized = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/");
         services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyClient>());
-        return services.AddHttpClient<SurveyClient>(client =>
+        return services.AddHttpClient(nameof(SurveyClient), client =>
         {
             client.BaseAddress = normalized;
             client.Timeout = TimeSpan.FromSeconds(30);
             client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
-        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+          .AddTypedClient<SurveyClient>((http, provider) =>
+              provider.GetService<ISurveyAuthenticationProvider>() is { } auth
+                  ? SurveyClient.WithAuthentication(http, auth)
+                  : new SurveyClient(http, provider.GetRequiredService<ISurveyAccessTokenProvider>()));
     }
 }
