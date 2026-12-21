@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <Version>0.3.0-local.2</Version>
+    <Description>SurveyBuilder server endpoints, domain and SQL Server migrations.</Description>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.1" />
+    <Compile Include="../Survey.Core/*.cs;../Survey.Persistence/*.cs;../Survey.Persistence/Migrations/*.cs;../Survey.Api/*.cs;../Survey.Api/Validation/*.cs"
+             Exclude="../Survey.Api/Program.cs;../Survey.Persistence/SurveyDesignTimeFactory.cs" />
+  </ItemGroup>
+</Project>
