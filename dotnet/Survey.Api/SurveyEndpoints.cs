@@ -24,6 +24,7 @@ public static class SurveyEndpoints
             return mode switch
             {
                 "Container" => new ContainerRuleRunner(),
+                "Disabled" => new DisabledRuleRunner(),
                 "LocalDevelopment" when environment.IsDevelopment() =>
                     ActivatorUtilities.CreateInstance<LocalDevelopmentRuleRunner>(provider),
                 "LocalDevelopment" => throw new InvalidOperationException(
