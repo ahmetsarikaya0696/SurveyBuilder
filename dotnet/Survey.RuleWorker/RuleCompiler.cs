@@ -64,11 +64,16 @@ internal static class RuleCompiler
 
     private static IEnumerable<MetadataReference> References()
     {
+        // The shared framework directory also contains native libraries (coreclr, clrjit, ...).
+        // TRUSTED_PLATFORM_ASSEMBLIES lists only managed assemblies, so native DLLs never reach Roslyn.
         var framework = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        return Directory.EnumerateFiles(framework, "*.dll")
-            .Where(p => !Path.GetFileName(p).StartsWith("lib", StringComparison.Ordinal))
+        var frameworkPrefix = framework + Path.DirectorySeparatorChar;
+        var trusted = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string)?
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
+        return trusted
+            .Where(p => p.StartsWith(frameworkPrefix, StringComparison.OrdinalIgnoreCase))
             .Concat([typeof(AbstractValidator<>).Assembly.Location, typeof(AnswerIssue).Assembly.Location, typeof(RuleCompiler).Assembly.Location])
-            .Distinct().Select(p => MetadataReference.CreateFromFile(p));
+            .Distinct(StringComparer.OrdinalIgnoreCase).Select(p => MetadataReference.CreateFromFile(p));
     }
 
     public static async Task<AnswerIssue[]> Execute(byte[] image, JsonElement answers)
