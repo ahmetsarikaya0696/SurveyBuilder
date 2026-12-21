@@ -235,3 +235,34 @@ anketler içindir. **Özel C# kaynak kodu içeren anketlerde doğrulama atlanmaz
 worker çağrısı fail-closed hata döndürür; bu anketler bu modda kullanılamaz.
 Bu seçenek güvenilmeyen C# kodu için sandbox değildir ve onu çalıştırmaz.
 
+
+### Linux Bubblewrap ile Docker'sız özel C# worker (deneysel)
+
+`Survey:RuleRunner=Bubblewrap` ve `Survey:Sandbox:Rootfs` ayarları ile
+Linux'ta Docker daemon kullanmadan worker başlatılabilir. Örnek:
+
+```json
+{
+  "Survey": {
+    "RuleRunner": "Bubblewrap",
+    "Sandbox": { "Rootfs": "/opt/survey-rule-rootfs" }
+  }
+}
+```
+
+**Ön koşullar:** host'ta `bwrap` binary'si ve etkin unprivileged user namespaces;
+mutlak rootfs yolu; rootfs içinde çalışır `/usr/bin/dotnet`,
+`/worker/Survey.RuleWorker.dll`, bağımlılıkları ve gerekli runtime kitaplıkları;
+`/proc`, `/dev`, `/tmp` mount noktaları. Rootfs yalnızca yöneticinin
+yazabildiği, güvenilir, immutable ve minimum içeriğe sahip olmalıdır.
+Host dizinleri rootfs'ye eklenmemelidir. Rootfs içinde host secret, SSH anahtarı
+veya uygulama konfigürasyonu bulunmamalıdır.
+
+İşçi yeni namespace'lerde, ağ bağlantısı olmadan, salt-okunur rootfs ve
+özel /tmp ile çalışır; API zaman ve yanıt boyutu sınırı uygular.
+**Bu uygulama henüz güvenlik denetiminden geçmemiştir ve üretim güvenliği
+doğrulanmamıştır.** Özellikle kernel exploit tehdidi, kaynak tüketimi,
+namespace desteği, rootfs izinleri, seccomp ve cgroup limitleri ayrıca
+değerlendirilmelidir. Bwrap kurulumu veya izolasyon başarısızsa çağrı
+fail-closed olur. Windows'ta desteklenmez.
+
