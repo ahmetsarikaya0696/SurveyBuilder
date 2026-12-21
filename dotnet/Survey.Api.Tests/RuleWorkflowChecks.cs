@@ -145,7 +145,7 @@ internal sealed class FixtureRuleRunner : IRuleRunner
             throw new InvalidOperationException("Unrecognized test fixture.");
 
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        var worker = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Survey.RuleWorker/bin", configuration, "net8.0/Survey.RuleWorker.dll"));
+        var worker = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Survey.RuleWorker/bin", configuration, "net10.0/Survey.RuleWorker.dll"));
         var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
         info.ArgumentList.Add(worker);
