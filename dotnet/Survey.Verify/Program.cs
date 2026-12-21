@@ -26,6 +26,19 @@ foreach (var name in new[] { "SurveyBuilder.Client", "SurveyBuilder.Mvc", "Surve
 }
 var temp = Path.Combine(Path.GetTempPath(), "survey-consumers-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temp);
+// Explicit config avoids machine-level sources and the SDK quirk that resolves a URL --source
+// relative to a preceding local --source.
+var nugetConfig = Path.Combine(temp, "NuGet.Config");
+File.WriteAllText(nugetConfig, $"""
+    <?xml version="1.0" encoding="utf-8"?>
+    <configuration>
+      <packageSources>
+        <clear />
+        <add key="survey-local" value="{System.Security.SecurityElement.Escape(feed)}" />
+        <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+      </packageSources>
+    </configuration>
+    """);
 try
 {
     foreach (var name in new[] { "PackageConsumer", "UiPackageConsumer", "WasmPackageConsumer" })
@@ -37,8 +50,7 @@ try
             if (relative.Split(Path.DirectorySeparatorChar).Any(x => x is "bin" or "obj")) continue;
             var destination = Path.Combine(target, relative); Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Copy(file, destination);
         }
-        await Run("restore", target, "--packages", Path.Combine(temp, "packages"),
-            "--source", feed, "--source", "https://api.nuget.org/v3/index.json");
+        await Run("restore", target, "--packages", Path.Combine(temp, "packages"), "--configfile", nugetConfig);
         await Run("publish", target, "--no-restore", "-p:WasmBuildNative=false", "-p:UseSharedCompilation=false", "-m:1", "-o", Path.Combine(root, "artifacts/published", name), "-v:quiet");
         if (name == "PackageConsumer") await Run(Path.Combine(root, "artifacts/published", name, name + ".dll"));
     }
