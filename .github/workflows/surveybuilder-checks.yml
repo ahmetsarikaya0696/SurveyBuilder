@@ -64,3 +64,21 @@ jobs:
         env:
           SURVEY_TEST_RULE_CONTAINER: '1'
         run: dotnet dotnet/Survey.Api.Tests/bin/Debug/net10.0/Survey.Api.Tests.dll
+
+  sandbox-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux namespace tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+      - name: Print namespace prerequisites
+        run: |
+          uname -a
+          bwrap --version
+          cat /proc/sys/kernel/unprivileged_userns_clone || true
+          cat /proc/sys/user/max_user_namespaces || true
+      - name: Adversarial filesystem and namespace smoke
+        run: bash scripts/test-linux-sandbox.sh
