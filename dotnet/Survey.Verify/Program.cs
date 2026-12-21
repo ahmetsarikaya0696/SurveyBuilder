@@ -11,7 +11,7 @@ var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
 foreach (var name in new[] { "Survey.Core.Tests", "Survey.Persistence.Tests", "Survey.Api.Tests", "Survey.Ui.Tests", "Survey.Blazor.Tests" })
 {
     await Run("build", "dotnet/" + name, "-p:UseSharedCompilation=false", "-m:1", "-v:quiet");
-    await Run($"dotnet/{name}/bin/Debug/net8.0/{name}.dll");
+    await Run($"dotnet/{name}/bin/Debug/net10.0/{name}.dll");
 }
 await Run("build", "dotnet/samples/Survey.SampleHost", "-p:UseSharedCompilation=false", "-m:1", "-v:quiet");
 await Smoke();
@@ -59,7 +59,7 @@ async Task Run(params string[] arguments)
 async Task Smoke()
 {
     var info = new ProcessStartInfo(dotnet) { WorkingDirectory = root, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-    info.ArgumentList.Add("dotnet/samples/Survey.SampleHost/bin/Debug/net8.0/Survey.SampleHost.dll");
+    info.ArgumentList.Add("dotnet/samples/Survey.SampleHost/bin/Debug/net10.0/Survey.SampleHost.dll");
     info.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
     using var process = Process.Start(info)!;
     var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();

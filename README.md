@@ -17,7 +17,7 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 | SurveyBuilder.Mvc | Razor anket tasarımcısı, C# validasyon editörü, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
 | SurveyBuilder.Blazor | Metin, seçim, koşul ve grup alanlarını C# ile çizen SurveyForm |
 
-.NET 8 ve üzerindeki uyumlu host'larda kullanılabilir. Kaynaktan üretim SDK'sı
+.NET 10 host'larda kullanılabilir. Kaynaktan üretim SDK'sı
 `global.json` ile belirlenir. Paketler henüz nuget.org'a yayımlanmadı.
 
 ```sh
@@ -83,6 +83,37 @@ kayıt ve bileşen akışını çalışır halde gösterir; üretim token servis
 MVC yönetici rolü `SurveyAdministrator`; merkezi rapor konsolu rolü ayrı
 `SurveyPlatformAdministrator`. Host politikaları değiştirebilir; merkezi API izinleri
 ayrıca kontrol edilir. Yönetim `/survey-builder`, merkezi konsol `/survey-platform`.
+
+## Docker olmadan yerel geliştirme
+
+Standart anketler ve şema doğrulaması için Docker gerekmez. C# ile yazılan özel
+FluentValidation kuralları varsayılan olarak izole container işçisi gerektirir.
+**Yalnızca güvendiğiniz kural kaynaklarını geliştirme ortamında** denemek için
+ayrı bir .NET process çalıştıran opt-in mod kullanılabilir:
+
+```sh
+dotnet build dotnet/Survey.RuleWorker
+dotnet run --project dotnet/samples/Survey.SampleHost
+```
+
+Merkezi API için `ASPNETCORE_ENVIRONMENT=Development` ve şu ayarları kullanın:
+
+```json
+{
+  "Survey": {
+    "RuleRunner": "LocalDevelopment",
+    "LocalWorkerPath": "C:\\absolute\\path\\Survey.RuleWorker.dll"
+  }
+}
+```
+
+Linux/macOS için de tam (absolute) DLL yolu gereklidir. `LocalDevelopment`
+modu Development dışında açıkça reddedilir. İşçi ayrı süreçte çalışır, zaman
+aşımı ve yanıt boyutu sınırlıdır; **bu bir güvenlik sandbox'ı değildir**.
+Özel C# kaynak kodunu güvenilmeyen kullanıcılardan kabul etmeyin.
+Üretimde güvenilmeyen kod için container veya eşdeğer OS izolasyonu gerekir.
+Docker olmadan güvenli üretim seçeneği, uygulamada önceden derlenmiş/güvenilir
+validator kullanmak ya da editörden özel C# çalıştırmayı kapatmaktır.
 
 ## FluentValidation editörü
 
@@ -174,7 +205,7 @@ dotnet run --project dotnet/Survey.Verify
 
 C# runner domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
 üç NuGet paketini ve temiz Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
-CI bunu Python/Node.js olmayan .NET SDK container'ında yürütür. SQL Server CI job'u
+CI bunu Docker olmadan doğrudan .NET 10 SDK üzerinde yürütür. SQL Server CI job'u
 ayrıca gerçek migration, concurrency, readiness ve Docker işçisiyle kural yaşam döngüsünü sınar.
 bUnit native Blazor etkileşimlerini test eder; bu sürümde gerçek tarayıcı otomasyonu yoktur.
 
@@ -195,3 +226,64 @@ ve `Authentication__Audience` gerekir. SQL Server migration'ları ayrı dağıt�
 [İşletim kılavuzu](planning/OPERATIONS.md) ayrıntıları içerir.
 Gerçek API adresi, kimlik sağlayıcısı ve private feed erişimi olmadan canlı entegrasyon
 ve feed yayını tamamlanmış sayılmaz. Kod bu değerleri kaynakta saklamaz.
+
+### Docker'sız üretim (şema doğrulaması)
+
+Merkezi API'de `Survey:RuleRunner=Disabled` seçildiğinde container veya Docker
+kurulumu gerekmez. Bu ayar yalnızca yerleşik şema/koşul doğrulaması kullanan
+anketler içindir. **Özel C# kaynak kodu içeren anketlerde doğrulama atlanmaz:**
+worker çağrısı fail-closed hata döndürür; bu anketler bu modda kullanılamaz.
+Bu seçenek güvenilmeyen C# kodu için sandbox değildir ve onu çalıştırmaz.
+
+
+### Linux Bubblewrap ile Docker'sız özel C# worker (deneysel)
+
+`Survey:RuleRunner=Bubblewrap` ve `Survey:Sandbox:Rootfs` ayarları ile
+Linux'ta Docker daemon kullanmadan worker başlatılabilir. Örnek:
+
+```json
+{
+  "Survey": {
+    "RuleRunner": "Bubblewrap",
+    "Sandbox": { "Rootfs": "/opt/survey-rule-rootfs", "EnableExperimental": "true" }
+  }
+}
+```
+
+**Ön koşullar:** host'ta `bwrap` binary'si ve etkin unprivileged user namespaces;
+mutlak rootfs yolu; rootfs içinde çalışır `/usr/bin/dotnet`,
+`/worker/Survey.RuleWorker.dll`, bağımlılıkları ve gerekli runtime kitaplıkları;
+`/proc`, `/dev`, `/tmp` mount noktaları. Rootfs yalnızca yöneticinin
+yazabildiği, güvenilir, immutable ve minimum içeriğe sahip olmalıdır.
+Host dizinleri rootfs'ye eklenmemelidir. Rootfs içinde host secret, SSH anahtarı
+veya uygulama konfigürasyonu bulunmamalıdır.
+
+İşçi yeni namespace'lerde, ağ bağlantısı olmadan, salt-okunur rootfs ve
+özel /tmp ile çalışır; API zaman ve yanıt boyutu sınırı uygular.
+**Bu uygulama henüz güvenlik denetiminden geçmemiştir ve üretim güvenliği
+doğrulanmamıştır.** Özellikle kernel exploit tehdidi, kaynak tüketimi,
+namespace desteği, rootfs izinleri, seccomp ve cgroup limitleri ayrıca
+değerlendirilmelidir. Bwrap kurulumu veya izolasyon başarısızsa çağrı
+fail-closed olur. Windows'ta desteklenmez.
+
+
+**Experimental güvenlik kilidi:** Bubblewrap backend yalnızca
+`Survey:Sandbox:EnableExperimental=true` açıkça verildiğinde çalışır.
+Bu anahtar güvenliğe ilişkin sertifikasyon değildir. Kernel izolasyonu,
+seccomp/cgroup ve adversarial entegrasyon testleri tamamlanana kadar
+üretimde güvenilmeyen kodu bu backend'e yönlendirmeyin.
+
+### Deneysel cgroup kontrolü ve güvenlik smoke testi
+
+Bubblewrap modu artık `systemd-run --user --scope` aracılığıyla
+`MemoryMax=512M`, `MemorySwapMax=0`, `TasksMax=64` ve
+`CPUQuota=100%` özelliklerini ister. Ayrıca
+`Survey:Sandbox:SystemdSlice` (örn. `survey-rules.slice`) yapılandırılmalıdır.
+Bu yaklaşım yalnızca kullanıcı systemd yöneticisi ve cgroup v2 delegation
+mevcutsa çalışır; aksi durumda worker reddedilir. Limitlerin gerçekten
+uygulandığı henüz test edilmemiştir. Kullanıcı servis yöneticisi bulunmayan
+sunucular için başka bir cgroup kurulum yöntemi gerekecektir.
+
+`bash scripts/test-linux-sandbox.sh` komutu yalnızca temel Linux namespace
+ve dosya sistemi görünürlüğü smoke testidir; gerçek RuleWorker, seccomp
+ve cgroup sınırlarını doğrulamaz. Bu nedenle üretim onayı yerine geçmez.
