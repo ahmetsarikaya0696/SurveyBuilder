@@ -84,6 +84,37 @@ MVC yönetici rolü `SurveyAdministrator`; merkezi rapor konsolu rolü ayrı
 `SurveyPlatformAdministrator`. Host politikaları değiştirebilir; merkezi API izinleri
 ayrıca kontrol edilir. Yönetim `/survey-builder`, merkezi konsol `/survey-platform`.
 
+## Docker olmadan yerel geliştirme
+
+Standart anketler ve şema doğrulaması için Docker gerekmez. C# ile yazılan özel
+FluentValidation kuralları varsayılan olarak izole container işçisi gerektirir.
+**Yalnızca güvendiğiniz kural kaynaklarını geliştirme ortamında** denemek için
+ayrı bir .NET process çalıştıran opt-in mod kullanılabilir:
+
+```sh
+dotnet build dotnet/Survey.RuleWorker
+dotnet run --project dotnet/samples/Survey.SampleHost
+```
+
+Merkezi API için `ASPNETCORE_ENVIRONMENT=Development` ve şu ayarları kullanın:
+
+```json
+{
+  "Survey": {
+    "RuleRunner": "LocalDevelopment",
+    "LocalWorkerPath": "C:\\absolute\\path\\Survey.RuleWorker.dll"
+  }
+}
+```
+
+Linux/macOS için de tam (absolute) DLL yolu gereklidir. `LocalDevelopment`
+modu Development dışında açıkça reddedilir. İşçi ayrı süreçte çalışır, zaman
+aşımı ve yanıt boyutu sınırlıdır; **bu bir güvenlik sandbox'ı değildir**.
+Özel C# kaynak kodunu güvenilmeyen kullanıcılardan kabul etmeyin.
+Üretimde güvenilmeyen kod için container veya eşdeğer OS izolasyonu gerekir.
+Docker olmadan güvenli üretim seçeneği, uygulamada önceden derlenmiş/güvenilir
+validator kullanmak ya da editörden özel C# çalıştırmayı kapatmaktır.
+
 ## FluentValidation editörü
 
 `/survey-builder/rules` adresinden anketi ve sürümü seçin. Anket düzenleme ekranında
