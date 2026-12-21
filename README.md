@@ -17,7 +17,7 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 | SurveyBuilder.Mvc | Razor anket tasarımcısı, C# validasyon editörü, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
 | SurveyBuilder.Blazor | Metin, seçim, koşul ve grup alanlarını C# ile çizen SurveyForm |
 
-.NET 8 ve üzerindeki uyumlu host'larda kullanılabilir. Kaynaktan üretim SDK'sı
+.NET 10 host'larda kullanılabilir. Kaynaktan üretim SDK'sı
 `global.json` ile belirlenir. Paketler henüz nuget.org'a yayımlanmadı.
 
 ```sh
@@ -174,7 +174,7 @@ dotnet run --project dotnet/Survey.Verify
 
 C# runner domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
 üç NuGet paketini ve temiz Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
-CI bunu Python/Node.js olmayan .NET SDK container'ında yürütür. SQL Server CI job'u
+CI bunu Docker olmadan doğrudan .NET 10 SDK üzerinde yürütür. SQL Server CI job'u
 ayrıca gerçek migration, concurrency, readiness ve Docker işçisiyle kural yaşam döngüsünü sınar.
 bUnit native Blazor etkileşimlerini test eder; bu sürümde gerçek tarayıcı otomasyonu yoktur.
 
