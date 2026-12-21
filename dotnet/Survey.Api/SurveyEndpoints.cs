@@ -14,7 +14,23 @@ public static class SurveyEndpoints
     /// <summary>Registers policies without changing the host's authentication scheme.</summary>
     public static IServiceCollection AddSurveyApi(this IServiceCollection services)
     {
-        services.TryAddSingleton<IRuleRunner, ContainerRuleRunner>();
+        // Custom C# source is untrusted: keep the container runner as the production default.
+        // Local process execution is opt-in and restricted to Development only.
+        services.TryAddSingleton<IRuleRunner>(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            var environment = provider.GetRequiredService<IHostEnvironment>();
+            var mode = configuration["Survey:RuleRunner"] ?? "Container";
+            return mode switch
+            {
+                "Container" => new ContainerRuleRunner(),
+                "LocalDevelopment" when environment.IsDevelopment() =>
+                    ActivatorUtilities.CreateInstance<LocalDevelopmentRuleRunner>(provider),
+                "LocalDevelopment" => throw new InvalidOperationException(
+                    "LocalDevelopment rule execution is forbidden outside Development."),
+                _ => throw new InvalidOperationException("Unsupported Survey:RuleRunner configuration.")
+            };
+        });
         services.AddAuthorization(options =>
         {
             options.AddPolicy("SurveyPlatformAdmin", p => p.RequireAuthenticatedUser().RequireClaim("permission", "survey.platform"));
