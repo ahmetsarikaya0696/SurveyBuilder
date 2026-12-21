@@ -226,3 +226,12 @@ ve `Authentication__Audience` gerekir. SQL Server migration'ları ayrı dağıt�
 [İşletim kılavuzu](planning/OPERATIONS.md) ayrıntıları içerir.
 Gerçek API adresi, kimlik sağlayıcısı ve private feed erişimi olmadan canlı entegrasyon
 ve feed yayını tamamlanmış sayılmaz. Kod bu değerleri kaynakta saklamaz.
+
+### Docker'sız üretim (şema doğrulaması)
+
+Merkezi API'de `Survey:RuleRunner=Disabled` seçildiğinde container veya Docker
+kurulumu gerekmez. Bu ayar yalnızca yerleşik şema/koşul doğrulaması kullanan
+anketler içindir. **Özel C# kaynak kodu içeren anketlerde doğrulama atlanmaz:**
+worker çağrısı fail-closed hata döndürür; bu anketler bu modda kullanılamaz.
+Bu seçenek güvenilmeyen C# kodu için sandbox değildir ve onu çalıştırmaz.
+
