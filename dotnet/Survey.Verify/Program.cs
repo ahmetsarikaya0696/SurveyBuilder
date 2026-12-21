@@ -28,7 +28,7 @@ var temp = Path.Combine(Path.GetTempPath(), "survey-consumers-" + Guid.NewGuid()
 Directory.CreateDirectory(temp);
 try
 {
-    foreach (var name in new[] { "ApiPackageConsumer", "PackageConsumer", "UiPackageConsumer", "WasmPackageConsumer" })
+    foreach (var name in new[] { "PolicyHost", "ApiPackageConsumer", "PackageConsumer", "UiPackageConsumer", "WasmPackageConsumer" })
     {
         var source = Path.Combine(root, "dotnet/samples", name); var target = Path.Combine(temp, name);
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
@@ -40,7 +40,7 @@ try
         await Run("restore", target, "--packages", Path.Combine(temp, "packages"),
             "--source", feed, "--source", "https://api.nuget.org/v3/index.json");
         await Run("publish", target, "--no-restore", "-p:WasmBuildNative=false", "-p:UseSharedCompilation=false", "-m:1", "-o", Path.Combine(root, "artifacts/published", name), "-v:quiet");
-        if (name is "PackageConsumer" or "ApiPackageConsumer") await Run(Path.Combine(root, "artifacts/published", name, name + ".dll"));
+        if (name is "PackageConsumer" or "ApiPackageConsumer" or "PolicyHost") await Run(Path.Combine(root, "artifacts/published", name, name + ".dll"));
     }
 }
 finally { Directory.Delete(temp, true); }
