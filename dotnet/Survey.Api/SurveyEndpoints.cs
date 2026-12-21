@@ -25,6 +25,7 @@ public static class SurveyEndpoints
             {
                 "Container" => new ContainerRuleRunner(),
                 "Disabled" => new DisabledRuleRunner(),
+                "Bubblewrap" => ActivatorUtilities.CreateInstance<BubblewrapRuleRunner>(provider),
                 "LocalDevelopment" when environment.IsDevelopment() =>
                     ActivatorUtilities.CreateInstance<LocalDevelopmentRuleRunner>(provider),
                 "LocalDevelopment" => throw new InvalidOperationException(
