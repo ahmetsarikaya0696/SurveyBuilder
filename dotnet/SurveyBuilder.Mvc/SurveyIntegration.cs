@@ -11,6 +11,15 @@ namespace SurveyBuilder.Mvc;
 /// <summary>Connects the central API to the host's existing authentication ticket, without issuing new identities.</summary>
 public static class SurveyIntegration
 {
+    /// <summary>Use the host's scoped authentication provider without requiring a ticket token.</summary>
+    public static IServiceCollection AddSurveyIntegrationWithAuthentication<TProvider>(
+        this IServiceCollection services, IConfiguration configuration)
+        where TProvider : class, ISurveyAuthenticationProvider
+    {
+        services.AddScoped<ISurveyAuthenticationProvider, TProvider>();
+        return services.AddSurveyIntegration(configuration);
+    }
+
     /// <summary>Registers MVC and a delegated access-token provider. The host saves its central-API token in its authentication ticket.</summary>
     public static IServiceCollection AddSurveyIntegration(this IServiceCollection services, IConfiguration configuration)
     {
