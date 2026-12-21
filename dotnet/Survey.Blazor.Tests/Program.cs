@@ -6,12 +6,12 @@ using Microsoft.Extensions.DependencyInjection;
 using SurveyBuilder.Blazor;
 using SurveyBuilder.Client;
 
-using var context = new TestContext();
+using var context = new BunitContext();
 var transport = new TestTransport();
 context.Services.AddSingleton<ISurveyRespondentClient>(new SurveyClient(new HttpClient(transport) { BaseAddress = new Uri("https://central.invalid/") }, new TokenProvider()));
 var id = Guid.NewGuid();
 var callbacks = 0;
-var component = context.RenderComponent<SurveyForm>(p => p.Add(x => x.SurveyId, id).Add(x => x.OnCompleted, _ => callbacks++));
+var component = context.Render<SurveyForm>(p => p.Add(x => x.SurveyId, id).Add(x => x.OnCompleted, _ => callbacks++));
 component.WaitForAssertion(() => Equal(false, component.Find("button").HasAttribute("disabled")));
 Equal(false, component.Find("section > fieldset").HasAttribute("disabled"));
 Equal("false", component.Find("section").GetAttribute("aria-busy"));
@@ -21,7 +21,7 @@ Equal(1, transport.Posts);
 Console.WriteLine("PASS published survey loads, submits once and invokes completion callback");
 var second = Guid.NewGuid();
 transport.FailSubmission = true;
-component.SetParametersAndRender(p => p.Add(x => x.SurveyId, second));
+component.Render(p => p.Add(x => x.SurveyId, second));
 component.WaitForAssertion(() => Equal(false, component.Find("button").HasAttribute("disabled")));
 component.Find("button").Click();
 component.WaitForAssertion(() =>
@@ -42,7 +42,7 @@ transport.Schema = JsonSerializer.SerializeToElement(new
         } }
     }
 });
-component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.Render(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
 component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
 var postsBeforeValidation = transport.Posts;
 component.Find("section > button").Click();
@@ -60,7 +60,7 @@ Equal(JsonValueKind.Null, submitted.GetProperty("group").GetProperty("comment").
 Equal(true, submitted.GetProperty("group").GetProperty("features").GetProperty("a").GetBoolean());
 Console.WriteLine("PASS native controls enforce required answers, render nested choices and remove hidden comments");
 transport.RuleRejection = true;
-component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.Render(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
 component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
 component.Find("input[value=yes]").Change("yes");
 component.Find("section > button").Click();
@@ -71,7 +71,7 @@ Console.WriteLine("PASS respondent sees rule field and message and can correct t
 Equal("Grup", component.Find("legend.survey-visually-hidden").TextContent);
 transport.RuleRejection = false;
 transport.NextFailure = new TaskCanceledException("load timeout");
-component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.Render(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
 component.WaitForAssertion(() => Equal(true, component.Find("[role=status]").TextContent.Contains("zaman aşımı")));
 component.FindAll("button").Single(b => b.TextContent == "Tekrar yükle").Click();
 component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));

@@ -7,7 +7,7 @@ internal static class RuleEditorChecks
 {
     internal static void Run()
     {
-        using var context = new TestContext();
+        using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         var buffers = new RuleEditorBuffers();
         context.Services.AddSingleton(buffers);
@@ -15,7 +15,7 @@ internal static class RuleEditorChecks
         const string starter = "public class SurveyValidator : AbstractValidator<Answers>\n{\n    public SurveyValidator()\n    {\n    }\n}";
         var page = new RuleWorkspace(Guid.NewGuid(), Guid.NewGuid(), doc.Revision, doc, starter, "{}", null, null);
         var key = buffers.Open(page);
-        using var editor = context.RenderComponent<RuleEditor>(p => p.Add(c => c.BufferKey, key));
+        using var editor = context.Render<RuleEditor>(p => p.Add(c => c.BufferKey, key));
         editor.Find("#field-search").Input("Soru");
         if (editor.FindAll(".fields button").Count != 1) throw new Exception("Field search failed.");
         editor.Find(".fields button").Click();
@@ -39,7 +39,7 @@ internal static class RuleEditorChecks
             new("other", "string?", "Diğer") { Condition = new("items", "b") }
         ] };
         var conditionalKey = buffers.Open(page with { Document = conditional });
-        using var snippets = context.RenderComponent<RuleEditor>(p => p.Add(c => c.BufferKey, conditionalKey));
+        using var snippets = context.Render<RuleEditor>(p => p.Add(c => c.BufferKey, conditionalKey));
         foreach (var index in new[] { 2, 3 })
         {
             snippets.FindAll(".fields button")[index].Click();
