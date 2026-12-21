@@ -272,3 +272,18 @@ fail-closed olur. Windows'ta desteklenmez.
 Bu anahtar güvenliğe ilişkin sertifikasyon değildir. Kernel izolasyonu,
 seccomp/cgroup ve adversarial entegrasyon testleri tamamlanana kadar
 üretimde güvenilmeyen kodu bu backend'e yönlendirmeyin.
+
+### Deneysel cgroup kontrolü ve güvenlik smoke testi
+
+Bubblewrap modu artık `systemd-run --user --scope` aracılığıyla
+`MemoryMax=512M`, `MemorySwapMax=0`, `TasksMax=64` ve
+`CPUQuota=100%` özelliklerini ister. Ayrıca
+`Survey:Sandbox:SystemdSlice` (örn. `survey-rules.slice`) yapılandırılmalıdır.
+Bu yaklaşım yalnızca kullanıcı systemd yöneticisi ve cgroup v2 delegation
+mevcutsa çalışır; aksi durumda worker reddedilir. Limitlerin gerçekten
+uygulandığı henüz test edilmemiştir. Kullanıcı servis yöneticisi bulunmayan
+sunucular için başka bir cgroup kurulum yöntemi gerekecektir.
+
+`bash scripts/test-linux-sandbox.sh` komutu yalnızca temel Linux namespace
+ve dosya sistemi görünürlüğü smoke testidir; gerçek RuleWorker, seccomp
+ve cgroup sınırlarını doğrulamaz. Bu nedenle üretim onayı yerine geçmez.
