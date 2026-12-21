@@ -74,6 +74,8 @@ internal sealed class BubblewrapRuleRunner(IConfiguration configuration) : IRule
             {
                 if (!process.Start()) throw new RuleRunnerUnavailableException();
                 var token = deadline.Token;
+                // A scope launch must not silently bypass resource controls.
+                // Verify the target worker only through its bounded protocol.
                 var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
                 var stdout = ReadBoundedAsync(process.StandardOutput.BaseStream, token);
                 await JsonSerializer.SerializeAsync(process.StandardInput.BaseStream, job, cancellationToken: token);
