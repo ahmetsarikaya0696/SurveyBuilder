@@ -38,7 +38,7 @@ internal sealed class BubblewrapRuleRunner(IConfiguration configuration) : IRule
             // systemd-run enforces cgroup v2 limits before starting the sandbox.
             var scope = configuration["Survey:Sandbox:SystemdSlice"];
             if (string.IsNullOrWhiteSpace(scope) ||
-                !System.Text.RegularExpressions.Regex.IsMatch(scope, @"^[a-zA-Z0-9_.-]+\\.slice$"))
+                !System.Text.RegularExpressions.Regex.IsMatch(scope, @"^[a-zA-Z0-9_.-]+[.]slice$"))
                 throw new RuleRunnerUnavailableException();
             var start = new ProcessStartInfo("systemd-run")
             {
