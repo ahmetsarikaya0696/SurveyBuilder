@@ -1,0 +1,73 @@
+name: Publish SurveyBuilder to NuGet.org
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version
+        required: true
+        default: '0.3.0-preview.2'
+      user:
+        description: NuGet.org profile name
+        required: true
+permissions:
+  contents: read
+concurrency: nuget-release
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify and pack
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          dotnet build dotnet/Survey.Api -c Release
+          dotnet run --project dotnet/Survey.Verify -c Release
+          dotnet msbuild dotnet/Survey.Pack.proj -p:Version="$VERSION" -p:Configuration=Release
+          for id in Client Mvc Blazor; do
+            test -s "artifacts/packages/SurveyBuilder.$id.$VERSION.nupkg"
+          done
+          dotnet new web -o "$RUNNER_TEMP/consumer" -f net10.0
+          cd "$RUNNER_TEMP/consumer"
+          for id in Mvc Blazor; do
+            dotnet add package "SurveyBuilder.$id" --version "$VERSION" --no-restore
+          done
+          dotnet restore --source "$GITHUB_WORKSPACE/artifacts/packages" --source https://api.nuget.org/v3/index.json
+          dotnet build --no-restore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/SurveyBuilder.*.nupkg
+  publish:
+    needs: build
+    environment: nuget
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ inputs.user }}
+      - name: Publish dependencies first
+        env:
+          KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          for id in Client Mvc Blazor; do
+            dotnet nuget push "packages/SurveyBuilder.$id.$VERSION.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json
+          done
