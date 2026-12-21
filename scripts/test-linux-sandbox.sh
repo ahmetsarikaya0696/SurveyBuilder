@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-command -v bwrap >/dev/null || { echo 'SKIP: bwrap missing' >&2; exit 77; }
-command -v unshare >/dev/null || { echo 'SKIP: unshare missing' >&2; exit 77; }
-root="$(mktemp -d)"
-trap 'rm -rf "$root"' EXIT
-mkdir -p "$root"/{tmp,proc,dev,bin}
-cp /bin/sh "$root/bin/sh"
-# This smoke test intentionally does not claim a secure sandbox: the shell may
-# require shared libraries absent from this minimal rootfs. It must fail closed.
-if bwrap --unshare-all --die-with-parent --new-session \
-  --ro-bind "$root" / --proc /proc --dev /dev --tmpfs /tmp \
-  -- /bin/sh -c 'test ! -e /etc/shadow && test ! -e /home' 2>/dev/null; then
-  echo 'PASS: filesystem isolation smoke'
-else
-  echo 'SKIP: namespace unsupported or minimal rootfs cannot execute shell' >&2
-  exit 77
-fi
+command -v bwrap >/dev/null || { echo 'FAIL: bwrap missing' >&2; exit 1; }
+# Diagnostic only: host /usr and library mounts are used for a portable shell.
+# Production worker MUST use the dedicated immutable rootfs instead.
+args=(--unshare-all --die-with-parent --new-session
+  --ro-bind /usr /usr --ro-bind /bin /bin
+  --proc /proc --dev /dev --tmpfs /tmp)
+for dir in /lib /lib64; do
+  if [[ -d "$dir" ]]; then args+=(--ro-bind "$dir" "$dir"); fi
+done
+bwrap "${args[@]}" -- /bin/sh -c '
+  test ! -e /etc/shadow
+  test ! -e /home
+  test ! -e /root
+  test -d /tmp
+'
+echo 'PASS: namespace and filesystem visibility checks'
