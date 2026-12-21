@@ -35,7 +35,12 @@ internal sealed class BubblewrapRuleRunner(IConfiguration configuration) : IRule
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(10));
-            var start = new ProcessStartInfo("bwrap")
+            // systemd-run enforces cgroup v2 limits before starting the sandbox.
+            var scope = configuration["Survey:Sandbox:SystemdSlice"];
+            if (string.IsNullOrWhiteSpace(scope) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(scope, @"^[a-zA-Z0-9_.-]+\\.slice$"))
+                throw new RuleRunnerUnavailableException();
+            var start = new ProcessStartInfo("systemd-run")
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,
@@ -46,6 +51,14 @@ internal sealed class BubblewrapRuleRunner(IConfiguration configuration) : IRule
             // No writes except private /tmp; fail closed if user namespaces are unavailable.
             foreach (var arg in new[]
             {
+                "--user", "--scope", "--quiet", "--collect",
+                "--slice", scope,
+                "--property=MemoryMax=512M",
+                "--property=MemorySwapMax=0",
+                "--property=TasksMax=64",
+                "--property=CPUQuota=100%",
+                "--property=NoNewPrivileges=yes",
+                "--", "bwrap",
                 "--unshare-all", "--die-with-parent", "--new-session",
                 "--clearenv", "--setenv", "PATH", "/usr/bin",
                 "--setenv", "HOME", "/tmp",
