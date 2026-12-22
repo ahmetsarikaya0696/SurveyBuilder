@@ -1,8 +1,17 @@
 # MVC host entegrasyonu (.NET 10, SurveyBuilder.Api 0.3.0-local.2)
 
 Yalnız SurveyHosting.cs dosyasını MVC projesine kopyalayın. Program.cs test çalıştırıcısıdır.
-appsettings.example.json bölümünü kendi ayarlarınızla birleştirin. Host.* örneklerini mevcut
-beş politikanızın isimleriyle değiştirin. Aynı kurum politikası birden çok alanı koruyabilir.
+appsettings.example.json bölümünü kendi ayarlarınızla birleştirin. 
+Survey:Hosting:Mode=InProcess yeterlidir. Ek politika adı gerekmiyor.
+Belirtilmeyen alanlar için hostun DefaultPolicy ve varsa FallbackPolicy denetimleri birlikte uygulanır.
+Oturum, SurveyBuilder yetkileri, uygulama ve kullanıcı kontrolleri korunur. Health oturum gerektirir.
+Mevcut MVC authentication kaydınızı koruyun. Bu kod oturum açma hizmeti sağlamaz.
+
+Örneğin yalnız yönetim için Survey:Hosting:Management değerini mevcut politikanızın adıyla ayarlayabilirsiniz.
+Bu grupta belirtilen politika varsayılanların yerine geçer. SurveyBuilder izinleri ayrıca kontrol edilir.
+Tüm isteğe bağlı anahtarlar appsettings.policies.example.json içinde gösterilmiştir.
+Kullanılmayan anahtarları kaldırın. Boş veya bilinmeyen politika adları başlangıçta reddedilir.
+Aynı kurum politikası birden çok alanı koruyabilir.
 Paketin SurveyManager, SurveyRespondent, SurveyPlatformAdmin ve SurveyRuleDeveloper adları ayrılmıştır.
 Hostta bu adlarla politika tanımlamayın. Varsayılan authentication scheme ve MVC girişleri korunur.
 
