@@ -9,7 +9,7 @@ namespace SurveyBuilder.Mvc.Controllers;
 [SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-platform")]
-public sealed class SurveyPlatformController(SurveyClient client) : Controller
+public sealed class SurveyPlatformController(ISurveyOperations client) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index(int skip = 0, CancellationToken cancellationToken = default)

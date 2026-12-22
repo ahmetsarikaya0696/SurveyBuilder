@@ -5,7 +5,7 @@ on:
       version:
         description: Package version
         required: true
-        default: '0.3.0-preview.3'
+        default: '0.3.0-preview.5'
       user:
         description: NuGet.org profile name
         required: true
@@ -30,12 +30,12 @@ jobs:
           dotnet build dotnet/Survey.Api -c Release
           dotnet run --project dotnet/Survey.Verify -c Release
           dotnet msbuild dotnet/Survey.Pack.proj -p:Version="$VERSION" -p:Configuration=Release
-          for id in Client Mvc Blazor Api; do
+          for id in Client Mvc Blazor Api Hosting; do
             test -s "artifacts/packages/SurveyBuilder.$id.$VERSION.nupkg"
           done
           dotnet new web -o "$RUNNER_TEMP/consumer" -f net10.0
           cd "$RUNNER_TEMP/consumer"
-          for id in Mvc Blazor Api; do
+          for id in Mvc Blazor Api Hosting; do
             dotnet add package "SurveyBuilder.$id" --version "$VERSION" --no-restore
           done
           dotnet restore --source "$GITHUB_WORKSPACE/artifacts/packages" --source https://api.nuget.org/v3/index.json
@@ -68,6 +68,6 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          for id in Client Mvc Blazor Api; do
+          for id in Client Mvc Blazor Api Hosting; do
             dotnet nuget push "packages/SurveyBuilder.$id.$VERSION.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json
           done

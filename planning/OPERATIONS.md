@@ -3,7 +3,7 @@
 ## Kurulum ve uyumluluk
 
 Merkezi API .NET 10 + EF Core 10 + SQL Server kullanır. Client, MVC ve Blazor paketleri
-`0.3.0-preview.3` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
+`0.3.0-preview.5` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
 MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
 Önce merkezi API'yi güncelleyin, ardından üç paketi birlikte yükseltin. Önceki istemci
 şemaları kabul edilir; yeni koşullu şemaları eski API ile kullanmayın.

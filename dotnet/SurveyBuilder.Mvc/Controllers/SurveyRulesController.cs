@@ -7,12 +7,12 @@ using SurveyBuilder.Mvc.Rules;
 
 namespace SurveyBuilder.Mvc.Controllers;
 
-[Authorize(Policy = "SurveyRuleDeveloper")]
+[Authorize(Policy = Registration.RuleDeveloperPolicy)]
 [AutoValidateAntiforgeryToken]
 [SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-builder")]
-public sealed class SurveyRulesController(SurveyClient client) : Controller
+public sealed class SurveyRulesController(ISurveyOperations client) : Controller
 {
     [HttpGet("rules")]
     public async Task<IActionResult> Index(int skip = 0, CancellationToken ct = default)

@@ -1,7 +1,7 @@
 # SurveyBuilder — C# / Razor / Blazor
 
 Merkezi API ve SQL Server üzerinde uygulama kapsamlı anket tasarlama, yayınlama,
-cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.3**.
+cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.5**.
 
 **Python, Node.js, npm, Form.io ve özel JavaScript kodu yoktur.** Paket üretimi ve
 bütün testler .NET SDK ile çalışır. MVC tasarımcısı normal HTML form gönderimleriyle
@@ -15,6 +15,7 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 |---|---|
 | SurveyBuilder.Client | Merkezi HTTP istemcisi, DTO, C# sözleşme/cevap doğrulama, WASM BFF istemcisi |
 | SurveyBuilder.Mvc | Razor anket tasarımcısı, C# validasyon editörü, raporlar, merkezi yönetim, cookie/antiforgery BFF ve kimlik entegrasyonu |
+| SurveyBuilder.Hosting | MVC, Identity, doğrudan servis çağrıları ve uzak API entegrasyonu |
 | SurveyBuilder.Api | Bağımsız .NET 10 API, SQL Server ve EF Core migration desteği (yerel sürüm 0.3.0-local.2) |
 | SurveyBuilder.Blazor | Metin, seçim, koşul ve grup alanlarını C# ile çizen SurveyForm |
 
@@ -23,8 +24,8 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 
 ```sh
 dotnet msbuild dotnet/Survey.Pack.proj
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.3 --source ./artifacts/packages
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.3 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.5 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.5 --source ./artifacts/packages
 ```
 
 Paketler `artifacts/packages` dizininde oluşur. Normal .NET/NuGet bağımlılıkları restore edilir;
@@ -205,7 +206,7 @@ dotnet run --project dotnet/Survey.Verify
 ```
 
 C# runner domain/persistence/API/MVC/Blazor testlerini, gerçek HTTP X/Y örneğini,
-dört NuGet paketini ve temiz API/Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
+beş NuGet paketini ve temiz API/Client/MVC/Blazor/WASM publish kontrollerini çalıştırır.
 CI bunu Docker olmadan doğrudan .NET 10 SDK üzerinde yürütür. SQL Server CI job'u
 ayrıca gerçek migration, concurrency, readiness ve Docker işçisiyle kural yaşam döngüsünü sınar.
 bUnit native Blazor etkileşimlerini test eder; bu sürümde gerçek tarayıcı otomasyonu yoktur.
@@ -304,7 +305,7 @@ Bu örnek LocalDB ve geliştirme HTTPS sertifikası gerektirir. Kendi SQL Server
 Örnek giriş sağlamaz. Üretimde Local şemasını kendi kimlik doğrulamanızla değiştirin.
 [Host entegrasyonu](dotnet/HOST-AUTH.md) ve [örnek kayıtlar](dotnet/samples/Survey.Api.Local/Program.cs).
 Paket Core ve Persistence kaynaklarını içerir. Bu projelere aynı hostta ayrıca referans vermeyin.
-Yayın öncesinde NuGet Trusted Publishing kapsamına SurveyBuilder.Api ekleyin.
+Yayın öncesinde NuGet Trusted Publishing kapsamına SurveyBuilder.Api ve SurveyBuilder.Hosting ekleyin.
 
 ## Özelleştirilebilir adresler
 
@@ -331,3 +332,7 @@ builder.Services.Configure<SurveyRoutes>(o =>
 ```
 
 Mevcut AddSurveyBffClient kaydını koruyun. Değişiklikten sonra yeniden başlatın.
+
+## MVC içinde yerel servisler ve Blazor
+
+[Sunucu kurulumu](dotnet/SurveyBuilder.Hosting/README.md). Hosting paketi MVC, Client ve API bağımlılıklarını getirir. Doğrudan servis çağrıları için InProcess kullanın.
