@@ -4,15 +4,24 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 
+foreach (var scenario in new[] { "Omitted", "Partial", "Invalid", "Full" })
+{
+Console.WriteLine(scenario);
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.ClearProviders();
 builder.Configuration["ConnectionStrings:Survey"]="Server=localhost;Database=Demo;Integrated Security=True";
 builder.Configuration["Survey:RuleRunner"]="Disabled";
 builder.Configuration["Survey:Hosting:Mode"]="InProcess";
-foreach(var key in new[]{"Management","Respondent","Platform","Rules","Health"}) builder.Configuration["Survey:Hosting:"+key]="Host."+key;
+if (scenario == "Full")
+    foreach (var key in new[]{"Management","Respondent","Platform","Rules","Health"})
+        builder.Configuration["Survey:Hosting:"+key]="Host."+key;
+if (scenario == "Partial") builder.Configuration["Survey:Hosting:Management"]="Host.Management";
+if (scenario == "Invalid") builder.Configuration["Survey:Hosting:Management"]="Missing";
+
 builder.Services.AddAuthorization(options =>
 {
+    options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("host","Health").Build();
     foreach(var key in new[]{"Management","Respondent","Platform","Rules","Health"})
     {
         options.AddPolicy("Host."+key,p=>p.RequireClaim("host",key));
@@ -36,6 +45,16 @@ await using var app = builder.Build();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+if (scenario == "Invalid")
+{
+    try { await app.MapHostedSurveysAsync(); }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("Missing"))
+    {
+        Console.WriteLine("PASS invalid policy rejected");
+        continue;
+    }
+    throw new Exception("Unknown policy accepted");
+}
 await app.MapHostedSurveysAsync();
 await app.StartAsync();
 using var http = new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(app.Urls.Single())};
@@ -62,6 +81,17 @@ void Sign(string permission,string host)
 }
 Sign("survey.manage","Health");
 await Check(root+"/health/live",200);
+if (scenario != "Full")
+{
+    await Check(root+"/api/management/surveys/",scenario == "Partial" ? 403 : 400,true);
+    Sign("survey.manage","Management");
+    await Check(root+"/health/live",403);
+    await Check(root+"/api/management/surveys/",scenario == "Partial" ? 400 : 403,true);
+    Sign("survey.respond","Health");
+    await Check(root+"/api/management/surveys/",403);
+    await app.StopAsync();
+    continue;
+}
 await Check(root+"/api/management/surveys/",403);
 Sign("survey.respond","Management");
 await Check(root+"/api/management/surveys/",403);
@@ -74,3 +104,4 @@ await Check(root+"/api/applications",403,true);
 Sign("survey.rules","Management");
 await Check(root+"/api/developer/surveys/",403);
 await app.StopAsync();
+}
