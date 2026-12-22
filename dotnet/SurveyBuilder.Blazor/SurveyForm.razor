@@ -5,25 +5,73 @@
 @implements IDisposable
 @inject ISurveyRespondentClient Client
 
-<section aria-label="Anket cevaplama" aria-busy="@(!interactive || busy ? "true" : "false")">
+@inject Microsoft.Extensions.Options.IOptions<SurveyUiOptions> Settings
+<section class="@Ui.Classes.Card" aria-label="Anket cevaplama" aria-busy="@(!interactive || busy ? "true" : "false")">
     @if (version is not null && answers is not null)
     {
-        <h2>@version.Title</h2>
-        <fieldset disabled="@(!interactive || busy || completed)">
-            <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="@instanceId" Changed="OnChanged" />
+        <div class="@Ui.Classes.CardHeader">
+            @if (HeaderTemplate is not null) { @HeaderTemplate(version) }
+            else { <h2 class="@Ui.Classes.Title">@version.Title</h2> }
+        </div>
+        <fieldset class="@Ui.Classes.CardBody" disabled="@(!interactive || busy || completed)">
+            <CascadingValue Value="this">
+                <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="@instanceId" Changed="OnChanged" Skip="@(step * PageSize)" Take="@PageSize" />
+            </CascadingValue>
+            @if (Pages > 1)
+            {
+                @if (StepperTemplate is not null) { @StepperTemplate(new(step+1, Pages, Previous, Next)) }
+                else
+                {
+                    <button class="@Ui.Classes.SecondaryButton" type="button" disabled="@(step==0)" @onclick="Previous">Geri</button>
+                    <span>@(step+1) / @Pages</span>
+                    @if(step+1 < Pages) { <button class="@Ui.Classes.PrimaryButton" type="button" @onclick="Next">İleri</button> }
+                }
+            }
+            @if (step+1 == Pages)
+            {
+                @if (SubmitTemplate is not null) { @SubmitTemplate(SubmitAsync) }
+                else { <button class="@Ui.Classes.PrimaryButton" type="button" @onclick="SubmitAsync">Gönder</button> }
+            }
         </fieldset>
     }
-    <button type="button" disabled="@(!interactive || busy || version is null || completed)" @onclick="SubmitAsync">Gönder</button>
     @if (loadFailed) { <button type="button" disabled="@(!interactive)" @onclick="LoadAsync">Tekrar yükle</button> }
     @if (issues.Length > 0)
     {
-        <ul role="alert" aria-label="Düzeltilecek cevaplar">
+        @if (ValidationTemplate is not null) { @ValidationTemplate(issues) }
+        else {
+        <ul class="@Ui.Classes.ValidationError" role="alert" aria-label="Düzeltilecek cevaplar">
             @foreach (var issue in issues) { <li><strong>@issue.Field</strong> @issue.Message</li> }
         </ul>
+        }
     }
     <p role="status" aria-live="polite">@message</p>
 </section>
 @code {
+    [Parameter] public SurveyUiOptions? Theme { get; set; }
+    internal SurveyUiOptions Ui => Theme ?? Settings.Value;
+    [Parameter] public RenderFragment<SurveyVersion>? HeaderTemplate { get; set; }
+    [Parameter] public RenderFragment<Func<Task>>? SubmitTemplate { get; set; }
+    [Parameter] public RenderFragment<AnswerIssue[]>? ValidationTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyStepContext>? StepperTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyFieldContext>? QuestionTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyFieldContext>? TextTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyFieldContext>? RadioTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyFieldContext>? SelectTemplate { get; set; }
+    [Parameter] public RenderFragment<SurveyFieldContext>? CheckboxTemplate { get; set; }
+    [Parameter] public int QuestionsPerStep { get; set; }
+    private int step;
+    private int PageSize => QuestionsPerStep > 0 ? QuestionsPerStep : int.MaxValue;
+    private int Pages => QuestionsPerStep <= 0 || version is null || answers is null ? 1 :
+        1 + Math.Max(0, version.Schema.GetProperty("components").EnumerateArray().Count(answers.Visible)-1) / PageSize;
+    private void Previous() { if (step > 0) step--; }
+    private void Next() { if (step+1 < Pages) step++; }
+    internal RenderFragment<SurveyFieldContext>? Template(string? type) => (type switch
+    {
+        "radio" => Ui.RenderRadioAsSelect ? SelectTemplate ?? RadioTemplate : RadioTemplate ?? SelectTemplate,
+        "selectboxes" => CheckboxTemplate,
+        _ => TextTemplate
+    }) ?? QuestionTemplate;
+
     /// <summary>Survey in the authenticated application's scope.</summary>
     [Parameter, EditorRequired] public Guid SurveyId { get; set; }
     /// <summary>Raised after successful submission.</summary>
@@ -44,12 +92,12 @@
         StateHasChanged();
     }
 
-    protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId) await LoadAsync(); }
+    protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId) await LoadAsync(); step = Math.Min(step, Pages-1); }
     private async Task LoadAsync()
     {
         operation?.Cancel(); operation?.Dispose(); operation = new();
         var current = operation; var requested = SurveyId; loadedId = requested;
-        issues = []; busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
+        step = 0; issues = []; busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
         try
         {
             var result = await Client.GetPublishedAsync(requested, current.Token);
@@ -71,10 +119,10 @@
         }
         finally { if (current == operation) busy = false; }
     }
-    private void OnChanged() { issues = []; message = ""; }
+    private void OnChanged() { step = Math.Min(step, Pages-1); issues = []; message = ""; }
     private async Task SubmitAsync()
     {
-        if (busy || completed || disposed || version is null || answers is null) return;
+        if (!interactive || step+1 != Pages || busy || completed || disposed || version is null || answers is null) return;
         var current = operation!; var id = SurveyId; busy = true;
         SurveyReceipt? receipt = null;
         try
@@ -107,3 +155,4 @@
     }
     public void Dispose() { disposed = true; operation?.Cancel(); operation?.Dispose(); }
 }
+

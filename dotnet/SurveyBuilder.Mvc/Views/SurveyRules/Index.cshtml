@@ -1,11 +1,10 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @model SurveyBuilder.Mvc.Rules.RuleDirectory
-@{ Layout = null; }
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anket validasyonları</title><link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")"></head>
-<body><main class="directory"><h1>Anket validasyonları</h1>
+@{ Layout = "~/Views/Shared/_SurveyShell.cshtml"; ViewData["Title"] = "Anket validasyonları"; }
+<div class="directory">@{ ViewData["SurveyHeading"] = "Anket validasyonları"; }
 @if (Model.Surveys.Length == 0) { <p>Bu sayfada anket bulunmuyor.</p> }
 <ul>@foreach (var survey in Model.Surveys) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/{survey.Id}/rules")">@survey.Title</a></li> }</ul>
 <nav>@if (Model.Skip > 0) { <a href="?skip=@Math.Max(0, Model.Skip - 25)">Önceki</a> }
 @if (Model.Surveys.Length == 25 && Model.Skip <= int.MaxValue - 25) { <a href="?skip=@(Model.Skip + 25)">Sonraki</a> }</nav>
-</main></body></html>
+</div>

@@ -1,0 +1,11 @@
+@using SurveyBuilder.Blazor
+@using Microsoft.AspNetCore.Components.Web
+<SurveyForm SurveyId="@id" QuestionsPerStep="1">
+    <HeaderTemplate Context="version"><h1>@version.Title</h1></HeaderTemplate>
+    <TextTemplate Context="q">
+        <label for="@q.Id">@q.Label</label>
+        <input class="custom-input" id="@q.Id" value="@q.Value" @oninput="e => q.SetValue(e.Value?.ToString() ?? string.Empty)" />
+    </TextTemplate>
+    <SubmitTemplate Context="submit"><button type="button" @onclick="submit">Kaydet</button></SubmitTemplate>
+</SurveyForm>
+@code { private readonly Guid id = Guid.NewGuid(); }

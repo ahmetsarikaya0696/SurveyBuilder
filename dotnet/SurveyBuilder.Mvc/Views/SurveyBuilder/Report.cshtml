@@ -1,8 +1,8 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @model SurveyBuilder.Mvc.Controllers.SurveyReport
-@{ Layout = null; }
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anket sonuçları</title></head>
-<body><main><h1>Anket sonuçları</h1><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/edit/" + Model.Id)">Ankete dön</a>
+@{ Layout = "~/Views/Shared/_SurveyShell.cshtml"; ViewData["Title"] = "Anket sonuçları"; }
+<div>@{ ViewData["SurveyHeading"] = "Anket sonuçları"; }<a href="@Url.Content($"~/{RouteSettings.Value.Builder}/edit/" + Model.Id)">Ankete dön</a>
 <p>Toplam cevap: @Model.Statistics.Responses</p>
 @foreach (var question in Model.Statistics.Questions) {
 <section><h2>@question.Label</h2><p>Cevaplayan: @question.Answered</p><ul>
@@ -11,9 +11,9 @@
 }
 <h2>Cevaplar</h2><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/report/{Model.Id}/{Model.VersionId}/csv?skip={Model.Skip}")">Bu sayfayı CSV indir</a>
 @foreach (var response in Model.Page.Items) {
-<article><h3>@response.SubjectId</h3><time>@response.SubmittedAt.ToString("O")</time><pre style="white-space:pre-wrap;overflow-wrap:anywhere">@response.Answers.GetRawText()</pre></article>
+<article><h3>@response.SubjectId</h3><time>@response.SubmittedAt.ToString("O")</time><pre class="sb-answer">@response.Answers.GetRawText()</pre></article>
 }
 <nav aria-label="Cevap sayfaları">
 @if (Model.Skip > 0) { <a href="?skip=@Math.Max(0, Model.Skip-10)">Önceki</a> }
 @if ((long)Model.Skip + 10 < Model.Page.Total) { <a href="?skip=@(Model.Skip+10)">Sonraki</a> }
-</nav></main></body></html>
+</nav></div>

@@ -1,0 +1,19 @@
+@using SurveyBuilder.Client
+@inject Microsoft.Extensions.Options.IOptions<SurveyUiOptions> Settings
+@{
+    var ui = Settings.Value;
+    Layout = ui.Layout ?? (ui.ThemeMode == SurveyThemeMode.Host
+        ? "~/Views/Shared/_Layout.cshtml" : "~/Views/Shared/_SurveyStandalone.cshtml");
+}
+@if (ui.DefaultStylesEnabled)
+{
+    <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")">
+}
+<section class="sb-root @ui.Classes.Card">
+    <div class="@ui.Classes.CardHeader"><h1 class="@ui.Classes.Title">@ViewData["SurveyHeading"]</h1></div>
+    <div class="@ui.Classes.CardBody">@RenderBody()</div>
+</section>
+@if (ViewData["SurveyInteractive"] is true && ui.IncludeServerScript)
+{
+    <script defer src="@Url.Content("~/_framework/blazor.server.js")"></script>
+}

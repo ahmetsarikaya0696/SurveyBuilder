@@ -1,4 +1,4 @@
-# SurveyBuilder.Hosting 0.3.0-preview.5 — .NET 10
+# SurveyBuilder.Hosting 0.3.0-preview.6 — .NET 10
 
 ## 1. Yerel NuGet kaynağı
 
@@ -6,14 +6,14 @@ Repo kökünde `dotnet msbuild dotnet/Survey.Pack.proj` çalıştırın. artifac
 MVC projesinde aşağıdaki referansı kullanın.
 
 ```xml
-<PackageReference Include="SurveyBuilder.Hosting" Version="0.3.0-preview.5" />
+<PackageReference Include="SurveyBuilder.Hosting" Version="0.3.0-preview.6" />
 ```
 
-Hosting transitif olarak SurveyBuilder.Mvc ve Client 0.3.0-preview.5 ile SurveyBuilder.Api 0.3.0-local.2 getirir.
+Hosting transitif olarak SurveyBuilder.Mvc ve Client 0.3.0-preview.6 ile SurveyBuilder.Api 0.3.0-local.2 getirir.
 Önceki doğrudan MVC, API ve Client referanslarını kaldırın veya burada belirtilen sürümlerle eşitleyin.
 Merkezi sürüm yönetiminde Directory.Packages.props dosyasını güncelleyin.
-WASM projesine Hosting eklemeyin. Blazor 0.3.0-preview.5 bileşeni kalabilir.
-İstemcide doğrudan SurveyBuilder.Client kullanıyorsanız 0.3.0-preview.5 seçin.
+WASM projesine Hosting eklemeyin. Blazor 0.3.0-preview.6 bileşeni kalabilir.
+İstemcide doğrudan SurveyBuilder.Client kullanıyorsanız 0.3.0-preview.6 seçin.
 
 
 ## 2. Önceki kayıtları değiştirin
@@ -141,3 +141,4 @@ Aynı isteği otomatik olarak tekrar göndermeyin. Yetkisiz API çağrılarını
 ## 6. Doğrulama
 
 Repo kökünde `dotnet run --project dotnet/Survey.Verify` çalıştırın. HostingChecks yalnız TestServer ve SQLite kullanır. Test kimliklerini uygulamaya taşımayın.
+
