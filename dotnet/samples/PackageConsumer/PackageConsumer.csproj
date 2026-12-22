@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
- <ItemGroup><PackageReference Include="SurveyBuilder.Client" Version="0.3.0-preview.3" /></ItemGroup>
+ <ItemGroup><PackageReference Include="SurveyBuilder.Client" Version="0.3.0-preview.5" /></ItemGroup>
 </Project>

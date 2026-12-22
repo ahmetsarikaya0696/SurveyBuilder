@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SurveyBuilder.Client;
 
 /// <summary>Typed central-service client. Mutations are never retried automatically.</summary>
-public sealed partial class SurveyClient : ISurveyRespondentClient
+public sealed partial class SurveyClient : ISurveyOperations
 {
     private readonly HttpClient httpClient;
     private readonly ISurveyAuthenticationProvider authentication;

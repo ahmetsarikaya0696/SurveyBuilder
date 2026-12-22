@@ -12,7 +12,7 @@ namespace SurveyBuilder.Mvc.Controllers;
 [SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-response")]
-public sealed class SurveyResponseController(SurveyClient client, IAntiforgery antiforgery) : ControllerBase
+public sealed class SurveyResponseController(ISurveyOperations client, IAntiforgery antiforgery) : ControllerBase
 {
     [HttpGet("csrf")]
     public IActionResult Csrf() => Ok(new { token = antiforgery.GetAndStoreTokens(HttpContext).RequestToken });

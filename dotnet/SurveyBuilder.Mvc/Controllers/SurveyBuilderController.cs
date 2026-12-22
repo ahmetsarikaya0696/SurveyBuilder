@@ -12,7 +12,7 @@ namespace SurveyBuilder.Mvc.Controllers;
 [SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("survey-builder")]
-public sealed class SurveyBuilderController(SurveyClient client) : Controller
+public sealed class SurveyBuilderController(ISurveyOperations client) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken cancellationToken, int skip = 0)
