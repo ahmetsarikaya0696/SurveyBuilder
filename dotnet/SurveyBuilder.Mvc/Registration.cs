@@ -16,6 +16,11 @@ public static class Registration
     public static IMvcBuilder AddSurveyBuilderMvc(this IServiceCollection services)
     {
         services.TryAddTransient<ISurveyOperations>(sp => sp.GetRequiredService<SurveyClient>());
+        services.AddOptions<SurveyUiOptions>().BindConfiguration("Survey:Ui")
+            .Validate(o => Enum.IsDefined(o.ThemeMode) && (o.Layout is null ||
+                (o.Layout.StartsWith("~/", StringComparison.Ordinal) && o.Layout.EndsWith(".cshtml", StringComparison.Ordinal)
+                && !o.Layout.Contains("..") && !o.Layout.Contains((char)92) && !o.Layout.EndsWith("/_SurveyShell.cshtml", StringComparison.OrdinalIgnoreCase))),
+                "Invalid Survey:Ui theme or layout path.").ValidateOnStart();
         services.AddOptions<SurveyRoutes>().BindConfiguration("Survey:Routes")
             .Validate(routes => routes.Valid(), "Invalid or overlapping Survey:Routes prefixes.").ValidateOnStart();
         services.AddOptions<MvcOptions>().Configure<IOptions<SurveyRoutes>>((mvc, routes) =>
@@ -35,3 +40,4 @@ public static class Registration
         return services.AddControllersWithViews().AddApplicationPart(typeof(SurveyBuilderController).Assembly);
     }
 }
+

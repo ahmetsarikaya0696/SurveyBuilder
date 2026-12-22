@@ -1,3 +1,4 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @namespace SurveyBuilder.Mvc.Rules
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
@@ -14,12 +15,12 @@ else
     <div class="workbench @(connected ? "connected" : "")">
         <aside aria-label="Anket alanları">
             <h2>Anket alanları</h2>
-            <label for="field-search">Alan ara</label>
-            <input id="field-search" type="search" form="rule-tools" @bind="search" @bind:event="oninput" placeholder="Alan adı veya etiket" />
+            <label class="@Ui.Value.Classes.Label" for="field-search">Alan ara</label>
+            <input class="@Ui.Value.Classes.Input" id="field-search" type="search" form="rule-tools" @bind="search" @bind:event="oninput" placeholder="Alan adı veya etiket" />
             <ul class="fields">
                 @foreach (var field in VisibleFields)
                 {
-                    <li><button type="button" class="field" aria-pressed="@(selected == field ? "true" : "false")" @onclick="() => Select(field)">
+                    <li><button type="button" class="@Ui.Value.Classes.SecondaryButton field" aria-pressed="@(selected == field ? "true" : "false")" @onclick="() => Select(field)">
                         <strong>@field.Label</strong><code>@field.Path</code><small>@field.Type</small>
                     </button></li>
                 }
@@ -35,25 +36,25 @@ else
             }
             @if (page.Document.Editable && selected is not null)
             {
-                <label for="method">Kural şablonu</label>
-                <select id="method" @bind="method">
+                <label class="@Ui.Value.Classes.Label" for="method">Kural şablonu</label>
+                <select class="@Ui.Value.Classes.Select" id="method" @bind="method">
                     <option value="required">NotEmpty</option>
                     @if (selected.Type == "string?") {
                         <option value="length">MaximumLength</option><option value="email">EmailAddress</option>
                     } else { <option value="each">RuleForEach</option> }
                 </select>
-                <button type="button" class="insert" @onclick="Insert">Kodu ekle</button>
+                <button type="button" class="@Ui.Value.Classes.SecondaryButton insert" @onclick="Insert">Kodu ekle</button>
             }
             @if (hint.Length > 0) { <p role="status">@hint</p> }
         </aside>
         <section class="code-pane" aria-labelledby="code-title">
-            <div class="tab"><h2 id="code-title"><label for="rule-code">SurveyValidator.cs</label></h2><small>C# 12</small></div>
+            <div class="tab"><h2 id="code-title"><label class="@Ui.Value.Classes.Label" for="rule-code">SurveyValidator.cs</label></h2><small>C# 12</small></div>
             <div class="editor-scroll">
                 <div class="numbered">
-                    <div class="gutter" aria-hidden="true">@for (var n = 1; n <= analysis.LineCount; n++) { <div class="@(errorLines.Contains(n) ? "error-line" : null)">@n</div> }</div>
+                    <div hidden="@(!Ui.Value.DefaultStylesEnabled)" class="gutter" aria-hidden="true">@for (var n = 1; n <= analysis.LineCount; n++) { <div class="@(errorLines.Contains(n) ? "error-line" : null)">@n</div> }</div>
                     <div class="code-stack">
-                        <pre aria-hidden="true" class="syntax">@foreach (var piece in analysis.Pieces) {<span class="@piece.Style">@piece.Text</span>}@("\n")</pre>
-                        <textarea id="rule-code" name="source" class="source" rows="12" wrap="off" spellcheck="false" autocomplete="off" maxlength="@RuleFeedback.MaxSourceLength"
+                        <pre hidden="@(!Ui.Value.DefaultStylesEnabled)" aria-hidden="true" class="syntax">@foreach (var piece in analysis.Pieces) {<span class="@piece.Style">@piece.Text</span>}@("\n")</pre>
+                        <textarea id="rule-code" name="source" class="@Ui.Value.Classes.Input source" rows="12" wrap="off" spellcheck="false" autocomplete="off" maxlength="@RuleFeedback.MaxSourceLength"
                             aria-describedby="problems-title" aria-invalid="@(errorLines.Count > 0 ? "true" : "false")" readonly="@(!page.Document.Editable)" @bind:get="code" @bind:set="TypeCode" @bind:event="oninput"></textarea>
                     </div>
                 </div>
@@ -62,12 +63,12 @@ else
             {
                 <div class="completions" role="group" aria-label="Alan tamamlama">
                     <span>Alanı tamamla</span>
-                    @foreach (var name in completion.Names) { <button type="button" @onclick="() => Accept(name)">@name</button> }
+                    @foreach (var name in completion.Names) { <button class="@Ui.Value.Classes.SecondaryButton" type="button" @onclick="() => Accept(name)">@name</button> }
                 </div>
             }
             <div class="actions">
-                <button type="submit" name="actionName" value="check">Derle</button>
-                @if (page.Document.Editable) { <button class="primary" type="submit" name="actionName" value="save" disabled="@(page.Conflict)">Taslağa kaydet</button> }
+                <button class="@Ui.Value.Classes.SecondaryButton" type="submit" name="actionName" value="check">Derle</button>
+                @if (page.Document.Editable) { <button class="@Ui.Value.Classes.PrimaryButton primary" type="submit" name="actionName" value="save" disabled="@(page.Conflict)">Taslağa kaydet</button> }
             </div>
             <h3 id="problems-title">Kod sorunları</h3>
             <div aria-live="polite" class="problems">
@@ -75,21 +76,21 @@ else
                 else {
                     <ul>@foreach (var d in Diagnostics)
                     {
-                        <li><button type="button" @onclick="() => OpenLine(d.Line)">
+                        <li><button class="@Ui.Value.Classes.SecondaryButton" type="button" @onclick="() => OpenLine(d.Line)">
                             <strong>@(d.IsError ? "Hata" : "Uyarı") @d.Code</strong> · Satır @d.Line, sütun @d.Column</button> @d.Message</li>
                     }</ul>
                 }
             </div>
             @if (editLine is int number)
             {
-                <label for="line-edit">Satır @number</label>
-                <input id="line-edit" form="rule-tools" class="line-edit" @ref="lineInput" value="@CurrentLine" @oninput="ReplaceLine" readonly="@(!page.Document.Editable)" spellcheck="false" />
+                <label class="@Ui.Value.Classes.Label" for="line-edit">Satır @number</label>
+                <input id="line-edit" form="rule-tools" class="@Ui.Value.Classes.Input line-edit" @ref="lineInput" value="@CurrentLine" @oninput="ReplaceLine" readonly="@(!page.Document.Editable)" spellcheck="false" />
             }
         </section>
         <section class="sample-pane" aria-labelledby="sample-title">
-            <h2 id="sample-title"><label for="rule-sample">Örnek cevap</label></h2>
-            <textarea id="rule-sample" name="sample" rows="5" maxlength="65536" spellcheck="false" @bind="sample" @bind:event="oninput" @bind:after="SampleChanged"></textarea>
-            <button type="submit" name="actionName" value="test">Örnekle çalıştır</button>
+            <h2 id="sample-title"><label class="@Ui.Value.Classes.Label" for="rule-sample">Örnek cevap</label></h2>
+            <textarea class="@Ui.Value.Classes.Input" id="rule-sample" name="sample" rows="5" maxlength="65536" spellcheck="false" @bind="sample" @bind:event="oninput" @bind:after="SampleChanged"></textarea>
+            <button class="@Ui.Value.Classes.SecondaryButton" type="submit" name="actionName" value="test">Örnekle çalıştır</button>
             @if (issues.Length > 0) { <ul class="issues" aria-label="Cevap hataları">@foreach (var issue in issues) { <li><code>@issue.Field</code> @issue.Message</li> }</ul> }
         </section>
     </div>
@@ -189,3 +190,4 @@ else
         CodeChanged();
     }
 }
+

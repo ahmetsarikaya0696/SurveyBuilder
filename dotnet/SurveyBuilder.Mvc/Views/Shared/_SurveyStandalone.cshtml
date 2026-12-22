@@ -1,0 +1,11 @@
+@{ Layout = null; }
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+@if (ViewData["SurveyInteractive"] is true) { <base href="@Url.Content("~/")"> }
+<title>@ViewData["Title"]</title>
+</head>
+<body><main>@RenderBody()</main></body>
+</html>

@@ -1,4 +1,5 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @model SurveyBuilder.Client.SurveyDetails
-@{ Layout = null; }
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merkezi anket yönetimi</title></head><body><main><h1>Sürüm seçin</h1><a href="@Url.Content($"~/{RouteSettings.Value.Platform}/" + Model.ApplicationId)">Anketlere dön</a><ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Platform}/{Model.ApplicationId}/{Model.Id}/{item.Id}")">@item.Title — Sürüm @item.Number</a></li> }</ul></main></body></html>
+@{ Layout = "~/Views/Shared/_SurveyShell.cshtml"; ViewData["Title"] = "Merkezi anket yönetimi"; }
+<div>@{ ViewData["SurveyHeading"] = "Sürüm seçin"; }<a href="@Url.Content($"~/{RouteSettings.Value.Platform}/" + Model.ApplicationId)">Anketlere dön</a><ul>@foreach (var item in Model.Versions) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Platform}/{Model.ApplicationId}/{Model.Id}/{item.Id}")">@item.Title — Sürüm @item.Number</a></li> }</ul></div>

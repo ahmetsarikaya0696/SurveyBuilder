@@ -14,6 +14,8 @@ foreach(var custom in new[]{false,true})
     var routes = new SurveyRoutes();
     if(custom)
     {
+        builder.Configuration["Survey:Ui:ThemeMode"]="Host";
+        builder.Configuration["Survey:Ui:Classes:Input"]="host-field";
         builder.Configuration["Survey:Routes:Builder"]=routes.Builder="kurum/anket";
         builder.Configuration["Survey:Routes:Response"]=routes.Response="kurum/cevap";
         builder.Configuration["Survey:Routes:Platform"]=routes.Platform="kurum/rapor";
@@ -35,6 +37,8 @@ foreach(var custom in new[]{false,true})
     });
     app.UseAuthorization();
     app.MapControllers();
+    app.MapStaticAssets();
+    app.MapBlazorHub();
     await app.StartAsync();
     var bff = app.Services.GetRequiredService<SurveyBffClient>();
     var id = Guid.NewGuid();
@@ -53,6 +57,8 @@ foreach(var custom in new[]{false,true})
     var html=await http.GetStringAsync(routes.Builder);
     if(!html.Contains("/portal/"+routes.Builder+"/edit"))throw new Exception(html);
     var edit=await http.GetStringAsync(routes.Builder+"/edit");
+    if(edit.Contains("host-layout")!=custom || edit.Contains("host-field")!=custom || edit.Contains("rules.css")==custom || edit.Split("<!doctype").Length!=2) throw new Exception(edit);
+    foreach(var asset in new[]{"_content/SurveyBuilder.Mvc/rules.css","_framework/blazor.server.js"}) { var res=await http.GetAsync(asset); Console.WriteLine($"{asset} {res.StatusCode} {res.Content.Headers.ContentType}"); res.EnsureSuccessStatusCode(); }
     if(!edit.Contains("/portal/"+routes.Builder+"/editor"))throw new Exception("Editor action");
     Console.WriteLine($"PASS {routes.Builder} links, form, policies and PathBase");
     await app.StopAsync();
@@ -79,3 +85,4 @@ sealed class Probe:HttpMessageHandler
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(body)});
     }
 }
+

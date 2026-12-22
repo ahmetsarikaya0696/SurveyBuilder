@@ -2,13 +2,13 @@
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components
 
-@foreach (var field in Fields.EnumerateArray())
+@foreach (var field in Fields.EnumerateArray().Where(Answers.Visible).Skip(Skip).Take(Take))
 {
     var path = Prefix + field.GetProperty("key").GetString();
     var id = InstanceId + "-" + path.Replace('.', '-');
     var type = field.GetProperty("type").GetString();
     var label = field.GetProperty("label").GetString();
-    var labelClass = field.TryGetProperty("hideLabel", out var hide) && hide.GetBoolean() ? "survey-visually-hidden" : null;
+    var labelClass = field.TryGetProperty("hideLabel", out var hide) && hide.GetBoolean() ? "survey-visually-hidden" : Css.Label;
     if (type == "container")
     {
         <fieldset><legend class="@labelClass">@label</legend><SurveyFields Fields="@(field.GetProperty("components"))" Prefix="@(path + ".")" Answers="Answers" Changed="Changed" InstanceId="@InstanceId" /></fieldset>
@@ -16,26 +16,44 @@
     else if (Answers.Visible(field))
     {
         var required = field.TryGetProperty("validate", out var rules) && rules.TryGetProperty("required", out var req) && req.GetBoolean();
-        <div class="survey-question" @key="path">
-        @if (type is "radio" or "selectboxes")
+        <div class="survey-question @(Form?.Ui.DefaultStylesEnabled != false ? "sb-default" : null)" @key="path">
+        @if (Form?.Template(type) is { } template)
+        {
+            @template(new(id, path, label ?? "", required, field, type == "selectboxes" ? "" : Answers.Text(path),
+                value => TextChanged(path, value), value => Answers.Selected(path, value),
+                (value, enabled) => ChoiceChanged(path, value, enabled)))
+        }
+        else if (type == "radio" && Form?.Ui.RenderRadioAsSelect == true)
+        {
+            <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
+            <select id="@id" class="@Css.Select" value="@Answers.Text(path)" aria-required="@(required ? "true" : "false")"
+                    @onchange="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)">
+                <option value="">Seçiniz</option>
+                @foreach (var choice in field.GetProperty("values").EnumerateArray())
+                {
+                    <option value="@(choice.GetProperty("value").GetString())">@choice.GetProperty("label").GetString()</option>
+                }
+            </select>
+        }
+        else if (type is "radio" or "selectboxes")
         {
             <fieldset><legend class="@labelClass">@label @(required ? "(zorunlu)" : "")</legend>
             @foreach (var choice in field.GetProperty("values").EnumerateArray())
             {
                 var value = choice.GetProperty("value").GetString()!;
                 var choiceId = id + "-" + value;
-                <label for="@choiceId">
+                <label class="@Css.Label" for="@choiceId">
                 @if (type == "radio")
                 {
-                    <input id="@choiceId" type="radio" name="@id" value="@value" checked="@(Answers.Text(path) == value)" @onchange="() => TextChanged(path, value)" />
+                    <input class="@Css.Check" id="@choiceId" type="radio" name="@id" value="@value" checked="@(Answers.Text(path) == value)" @onchange="() => TextChanged(path, value)" />
                 }
                 else
                 {
-                    <input id="@choiceId" type="checkbox" checked="@Answers.Selected(path, value)" @onchange="e => ChoiceChanged(path, value, e.Value is true)" />
+                    <input class="@Css.Check" id="@choiceId" type="checkbox" checked="@Answers.Selected(path, value)" @onchange="e => ChoiceChanged(path, value, e.Value is true)" />
                 }
                 @choice.GetProperty("label").GetString()</label>
             }
-            @if (!required && type == "radio") { <button type="button" @onclick="() => TextChanged(path, string.Empty)">Seçimi temizle</button> }
+            @if (!required && type == "radio") { <button class="@Css.SecondaryButton" type="button" @onclick="() => TextChanged(path, string.Empty)">Seçimi temizle</button> }
             </fieldset>
         }
         else
@@ -44,17 +62,21 @@
             <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
             @if (type == "textarea")
             {
-                <textarea id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
+                <textarea class="@Css.Input" id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
             }
             else
             {
-                <input id="@id" type="text" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+                <input class="@Css.Input" id="@id" type="text" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
             }
         }
         </div>
     }
 }
 @code {
+    [CascadingParameter] public SurveyForm? Form { get; set; }
+    private SurveyBuilder.Client.SurveyUiClasses Css => Form?.Ui.Classes ?? new();
+    [Parameter] public int Skip { get; set; }
+    [Parameter] public int Take { get; set; } = int.MaxValue;
     [Parameter, EditorRequired] public JsonElement Fields { get; set; }
     [Parameter, EditorRequired] public SurveyBuilder.Client.SurveyAnswers Answers { get; set; } = default!;
     [Parameter] public string Prefix { get; set; } = "";
@@ -63,3 +85,4 @@
     private async Task TextChanged(string path, string value) { Answers.SetText(path, value); await Changed.InvokeAsync(); }
     private async Task ChoiceChanged(string path, string value, bool selected) { Answers.SetChoice(path, value, selected); await Changed.InvokeAsync(); }
 }
+
