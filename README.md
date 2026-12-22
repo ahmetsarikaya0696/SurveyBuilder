@@ -1,7 +1,7 @@
 # SurveyBuilder — C# / Razor / Blazor
 
 Merkezi API ve SQL Server üzerinde uygulama kapsamlı anket tasarlama, yayınlama,
-cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.2**.
+cevaplama ve raporlama. NuGet sürümü: **0.3.0-preview.3**.
 
 **Python, Node.js, npm, Form.io ve özel JavaScript kodu yoktur.** Paket üretimi ve
 bütün testler .NET SDK ile çalışır. MVC tasarımcısı normal HTML form gönderimleriyle
@@ -23,8 +23,8 @@ bu, Blazor'un tarayıcı altyapısıdır ve Node.js kurulumu gerektirmez.
 
 ```sh
 dotnet msbuild dotnet/Survey.Pack.proj
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.2 --source ./artifacts/packages
-dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.2 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Mvc --version 0.3.0-preview.3 --source ./artifacts/packages
+dotnet add YOUR_PROJECT.csproj package SurveyBuilder.Blazor --version 0.3.0-preview.3 --source ./artifacts/packages
 ```
 
 Paketler `artifacts/packages` dizininde oluşur. Normal .NET/NuGet bağımlılıkları restore edilir;
@@ -305,3 +305,29 @@ Bu örnek LocalDB ve geliştirme HTTPS sertifikası gerektirir. Kendi SQL Server
 [Host entegrasyonu](dotnet/HOST-AUTH.md) ve [örnek kayıtlar](dotnet/samples/Survey.Api.Local/Program.cs).
 Paket Core ve Persistence kaynaklarını içerir. Bu projelere aynı hostta ayrıca referans vermeyin.
 Yayın öncesinde NuGet Trusted Publishing kapsamına SurveyBuilder.Api ekleyin.
+
+## Özelleştirilebilir adresler
+
+MVC'de Survey:Routes altındaki Builder, Platform ve Response varsayılanları sırasıyla
+survey-builder, survey-platform ve survey-response değerleridir. Örnek yapılandırma:
+
+```json
+{
+  "Survey": {
+    "Routes": { "Builder": "anket/yonetim", "Platform": "anket/platform", "Response": "anket/cevap" },
+    "Hosting": { "Mode": "InProcess", "PathPrefix": "anket/servis" }
+  }
+}
+```
+
+Başında ve sonunda eğik çizgi olmayan, birbirini kapsamayan yollar kullanın.
+Hosting:PathPrefix yalnız PolicyHost örneği içindir. Varsayılan survey-service değeridir.
+API istemcisinin Survey:BaseAddress değerini API ön ekiyle eşleştirin.
+WASM tarafında yalnız herkese açık Response yolunu eşleştirin:
+
+```csharp
+builder.Services.Configure<SurveyRoutes>(o =>
+    o.Response = builder.Configuration["Survey:Routes:Response"] ?? o.Response);
+```
+
+Mevcut AddSurveyBffClient kaydını koruyun. Değişiklikten sonra yeniden başlatın.

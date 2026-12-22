@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using SurveyBuilder.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SurveyBuilder.Mvc.Controllers;
@@ -10,6 +13,10 @@ public static class Registration
     /// <summary>The host can replace SurveyBuilderAdmin with its existing policy; antiforgery remains mandatory.</summary>
     public static IMvcBuilder AddSurveyBuilderMvc(this IServiceCollection services)
     {
+        services.AddOptions<SurveyRoutes>().BindConfiguration("Survey:Routes")
+            .Validate(routes => routes.Valid(), "Invalid or overlapping Survey:Routes prefixes.").ValidateOnStart();
+        services.AddOptions<MvcOptions>().Configure<IOptions<SurveyRoutes>>((mvc, routes) =>
+            mvc.Conventions.Add(new SurveyRouteConvention(routes.Value)));
         services.AddAuthorization(options =>
         {
             options.AddPolicy("SurveyRuleDeveloper", policy => policy.RequireAuthenticatedUser().RequireRole("SurveyDeveloper"));

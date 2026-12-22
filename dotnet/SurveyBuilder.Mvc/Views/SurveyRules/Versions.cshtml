@@ -1,7 +1,8 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @model SurveyBuilder.Mvc.Rules.RuleVersionList
 @{ Layout = null; }
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Validasyon sürümleri</title><link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")"></head>
-<body><main class="directory"><a href="@Url.Content("~/survey-builder/rules")">Anketler</a><h1>Anket sürümleri</h1>
-<ul>@foreach (var version in Model.Versions.Reverse()) { <li><a href="@Url.Content($"~/survey-builder/{Model.SurveyId}/versions/{version.Id}/rules")">@version.Title · Sürüm @version.Number</a> <small>@(version.Editable ? "Taslak" : "Salt okunur")</small></li> }</ul>
+<body><main class="directory"><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/rules")">Anketler</a><h1>Anket sürümleri</h1>
+<ul>@foreach (var version in Model.Versions.Reverse()) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/{Model.SurveyId}/versions/{version.Id}/rules")">@version.Title · Sürüm @version.Number</a> <small>@(version.Editable ? "Taslak" : "Salt okunur")</small></li> }</ul>
 </main></body></html>

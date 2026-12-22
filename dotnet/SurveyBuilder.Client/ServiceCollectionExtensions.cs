@@ -11,7 +11,10 @@ public static class ServiceCollectionExtensions
         if (!baseAddress.IsAbsoluteUri || (baseAddress.Scheme != "https" && !(baseAddress.Scheme == "http" && baseAddress.IsLoopback)) ||
             !string.IsNullOrEmpty(baseAddress.UserInfo) || !string.IsNullOrEmpty(baseAddress.Query) || !string.IsNullOrEmpty(baseAddress.Fragment))
             throw new ArgumentException("Use the same-origin HTTPS host base address.", nameof(baseAddress));
-        services.AddHttpClient<SurveyBffClient>(client => { client.BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"); client.Timeout = TimeSpan.FromSeconds(30); client.MaxResponseContentBufferSize = 4 * 1024 * 1024; });
+        services.AddOptions<SurveyRoutes>().Validate(routes => routes.Valid(), "Invalid survey routes.");
+        services.AddHttpClient(nameof(SurveyBffClient), client => { client.BaseAddress = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/"); client.Timeout = TimeSpan.FromSeconds(30); client.MaxResponseContentBufferSize = 4 * 1024 * 1024; })
+            .AddTypedClient<SurveyBffClient>((http, sp) =>
+                new SurveyBffClient(http, sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SurveyRoutes>>().Value));
         services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyBffClient>());
         return services;
     }
