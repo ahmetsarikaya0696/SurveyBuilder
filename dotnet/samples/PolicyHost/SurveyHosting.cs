@@ -9,6 +9,7 @@ public enum SurveyMode { InProcess = 1, Remote }
 
 public sealed class SurveyHostingOptions
 {
+    public string PathPrefix { get; set; } = "survey-service";
     public SurveyMode Mode { get; set; }
     public string? Management { get; set; }
     public string? Respondent { get; set; }
@@ -30,6 +31,10 @@ public static class SurveyHosting
             .Validate(o => Enum.IsDefined(o.Mode) && o.Mode == mode, "Missing or changed Survey hosting mode. Restart required.")
             .Validate(o => o.Mode == SurveyMode.Remote || o.Policies.All(p => p is null || !string.IsNullOrWhiteSpace(p)),
                 "Omit unused host policies instead of supplying blank names.")
+            .Validate(o => !string.IsNullOrEmpty(o.PathPrefix) && o.PathPrefix.Length <= 200 &&
+                o.PathPrefix.Split('/').All(segment => segment.Length > 0 &&
+                    segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')),
+                "Survey:Hosting:PathPrefix must be a relative literal path.")
             .ValidateOnStart();
         if (mode == SurveyMode.InProcess)
         {
@@ -71,7 +76,8 @@ public static class SurveyHosting
             });
         });
 
-        var group = app.MapGroup("/survey-service");
+        var prefix = "/" + o.PathPrefix;
+        var group = app.MapGroup(prefix);
         group.MapSurveyApi();
         ((IEndpointConventionBuilder)group).Finally(endpoint =>
         {
@@ -80,7 +86,7 @@ public static class SurveyHosting
                 .Where(p => p != null && map.ContainsKey(p)).Distinct().ToArray();
             var path = (endpoint as RouteEndpointBuilder)?.RoutePattern.RawText;
             string? policy;
-            if (path is "/survey-service/health/live" or "/survey-service/health/ready")
+            if (path == prefix + "/health/live" || path == prefix + "/health/ready")
             {
                 foreach (var item in metadata.OfType<IAllowAnonymous>().ToArray()) metadata.Remove(item);
                 policy = o.Health;

@@ -40,6 +40,7 @@ builder.Services.AddAuthentication("Test").AddCookie("Test", options =>
         return Task.CompletedTask;
     };
 });
+if (scenario == "Partial") builder.Configuration["Survey:Hosting:PathPrefix"] = "kurum/anket";
 builder.Services.AddHostedSurveys(builder.Configuration);
 await using var app = builder.Build();
 app.UseRouting();
@@ -64,7 +65,8 @@ async Task Check(string path, int code,bool post=false)
     if ((int)result.StatusCode!=code) throw new Exception($"{path} got {result.StatusCode}, expected {code}");
     Console.WriteLine($"PASS {path} {code}");
 }
-const string root="/survey-service";
+var root = scenario == "Partial" ? "/kurum/anket" : "/survey-service";
+if (scenario == "Partial") await Check("/survey-service/health/live",404);
 await Check(root+"/health/live",401);
 await Check(root+"/api/management/surveys/",401);
 await Check(root+"/api/surveys/"+Guid.NewGuid(),401);

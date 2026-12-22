@@ -1,3 +1,4 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @using SurveyBuilder.Mvc.Rules
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @inject RuleEditorBuffers Buffers
@@ -7,7 +8,7 @@
 <base href="@Url.Content("~/")"><title>@Model.Document.Title · Validasyon editörü</title>
 <link rel="stylesheet" href="@Url.Content("~/_content/SurveyBuilder.Mvc/rules.css")"></head>
 <body><main class="workspace">
-<nav class="crumb"><a href="@Url.Content("~/survey-builder/rules")">Anketler</a> / <a href="@Url.Content($"~/survey-builder/{Model.SurveyId}/rules")">@Model.Document.Title</a> / Sürüm @Model.Document.Version</nav>
+<nav class="crumb"><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/rules")">Anketler</a> / <a href="@Url.Content($"~/{RouteSettings.Value.Builder}/{Model.SurveyId}/rules")">@Model.Document.Title</a> / Sürüm @Model.Document.Version</nav>
 <header><h1>Validasyon editörü</h1><span>@(Model.Document.Editable ? "Taslak" : "Salt okunur")</span></header>
 <form method="post" action="@Url.Action("Apply", "SurveyRules", new { id = Model.SurveyId, versionId = Model.VersionId })" asp-antiforgery="false">
 @Html.AntiForgeryToken()
