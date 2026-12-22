@@ -10,12 +10,12 @@ public enum SurveyMode { InProcess = 1, Remote }
 public sealed class SurveyHostingOptions
 {
     public SurveyMode Mode { get; set; }
-    public string Management { get; set; } = "";
-    public string Respondent { get; set; } = "";
-    public string Rules { get; set; } = "";
-    public string Platform { get; set; } = "";
-    public string Health { get; set; } = "";
-    internal string[] Policies => [Management, Respondent, Rules, Platform, Health];
+    public string? Management { get; set; }
+    public string? Respondent { get; set; }
+    public string? Rules { get; set; }
+    public string? Platform { get; set; }
+    public string? Health { get; set; }
+    internal string?[] Policies => [Management, Respondent, Rules, Platform, Health];
 }
 
 public static class SurveyHosting
@@ -26,10 +26,10 @@ public static class SurveyHosting
     {
         var section = config.GetRequiredSection("Survey:Hosting");
         var mode = section.GetValue<SurveyMode>("Mode");
-        services.AddOptions<SurveyHostingOptions>().Bind(section)
+        services.AddOptions<SurveyHostingOptions>().Bind(section, b => b.ErrorOnUnknownConfiguration = true)
             .Validate(o => Enum.IsDefined(o.Mode) && o.Mode == mode, "Missing or changed Survey hosting mode. Restart required.")
-            .Validate(o => o.Mode == SurveyMode.Remote || o.Policies.All(p => !string.IsNullOrWhiteSpace(p)),
-                "All five host policy names are required.")
+            .Validate(o => o.Mode == SurveyMode.Remote || o.Policies.All(p => p is null || !string.IsNullOrWhiteSpace(p)),
+                "Omit unused host policies instead of supplying blank names.")
             .ValidateOnStart();
         if (mode == SurveyMode.InProcess)
         {
@@ -45,15 +45,17 @@ public static class SurveyHosting
         var o = app.Services.GetRequiredService<IOptions<SurveyHostingOptions>>().Value;
         if (o.Mode == SurveyMode.Remote) return;
         var provider = app.Services.GetRequiredService<IAuthorizationPolicyProvider>();
-        var map = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)
+        var map = new Dictionary<string,string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["SurveyManager"] = o.Management, ["SurveyRespondent"] = o.Respondent,
             ["SurveyRuleDeveloper"] = o.Rules, ["SurveyPlatformAdmin"] = o.Platform
         };
         foreach (var name in o.Policies)
-            if (map.ContainsKey(name) || await provider.GetPolicyAsync(name) is null)
+            if (name is not null && (map.ContainsKey(name) || await provider.GetPolicyAsync(name) is null))
                 throw new InvalidOperationException($"Unknown or reserved MVC policy: {name}");
 
+        var defaultPolicy = await provider.GetDefaultPolicyAsync();
+        var fallback = await provider.GetFallbackPolicyAsync();
         app.UseWhen(ctx => ctx.GetEndpoint()?.Metadata.GetMetadata<ProtectedRoute>() != null, branch =>
         {
             branch.UseMiddleware<SurveyHttpBoundary>();
@@ -77,7 +79,7 @@ public static class SurveyHosting
             var policies = metadata.OfType<IAuthorizeData>().Select(a => a.Policy)
                 .Where(p => p != null && map.ContainsKey(p)).Distinct().ToArray();
             var path = (endpoint as RouteEndpointBuilder)?.RoutePattern.RawText;
-            string policy;
+            string? policy;
             if (path is "/survey-service/health/live" or "/survey-service/health/ready")
             {
                 foreach (var item in metadata.OfType<IAllowAnonymous>().ToArray()) metadata.Remove(item);
@@ -89,7 +91,14 @@ public static class SurveyHosting
                     throw new InvalidOperationException($"Unclassified Survey endpoint: {path}");
                 policy = map[policies[0]!];
             }
-            metadata.Add(new AuthorizeAttribute(policy));
+            if (policy is not null)
+                metadata.Add(new AuthorizeAttribute(policy));
+            else
+            {
+                metadata.Add(defaultPolicy);
+                if (fallback is not null && !ReferenceEquals(defaultPolicy, fallback))
+                    metadata.Add(fallback);
+            }
             metadata.Add(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
             metadata.Add(new ProtectedRoute());
         });
