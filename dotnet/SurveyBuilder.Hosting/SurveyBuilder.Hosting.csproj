@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 <PropertyGroup>
 <TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-<OutputType>Library</OutputType><IsPackable>true</IsPackable><Version>0.3.0-preview.6</Version>
+<OutputType>Library</OutputType><IsPackable>true</IsPackable><Version>0.4.0-preview.2</Version>
 <Description>Identity-aware local and remote SurveyBuilder MVC hosting.</Description>
 </PropertyGroup>
 <ItemGroup>

@@ -94,7 +94,12 @@ try
         token.Value = "X.respond";
         var version = await client.GetPublishedAsync(survey.Id);
         Equal(SurveyStatus.Published, version.Status);
-        var first = await client.SubmitAsync(survey.Id, version.Id, Answers());
+        var input = new SaveSurveyStep(null, 0, 1, Answers());
+        var progress = await client.SaveStepAsync(survey.Id, version.Id, input);
+        Equal(progress.Revision, (await client.GetProgressAsync(survey.Id, version.Id)).Revision);
+        await Failure(HttpStatusCode.Conflict, () => client.SaveStepAsync(survey.Id, version.Id, input));
+        var first = await client.SubmitDraftAsync(survey.Id, version.Id, Answers(), progress.Revision);
+        Equal(first.Id, (await client.GetProgressAsync(survey.Id, version.Id)).ReceiptId!.Value);
         var second = await client.SubmitAsync(survey.Id, version.Id, Answers());
         Equal(first.Id, second.Id);
         await Failure(HttpStatusCode.BadRequest, () => client.SubmitAsync(survey.Id, version.Id, JsonSerializer.SerializeToElement(new { })));

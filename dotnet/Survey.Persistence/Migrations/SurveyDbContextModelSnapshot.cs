@@ -17,7 +17,7 @@ namespace Survey.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.22")
+                .HasAnnotation("ProductVersion", "10.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -46,6 +46,36 @@ namespace Survey.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SurveyApplications", (string)null);
+                });
+
+            modelBuilder.Entity("Survey.Persistence.ResponseDraftRow", b =>
+                {
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SubjectId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("AnswersJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NextKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("VersionId", "SubjectId");
+
+                    b.ToTable("SurveyResponseDrafts", (string)null);
                 });
 
             modelBuilder.Entity("Survey.Persistence.ResponseRow", b =>
@@ -134,6 +164,15 @@ namespace Survey.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SurveyVersions", (string)null);
+                });
+
+            modelBuilder.Entity("Survey.Persistence.ResponseDraftRow", b =>
+                {
+                    b.HasOne("Survey.Persistence.VersionRow", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Survey.Persistence.ResponseRow", b =>

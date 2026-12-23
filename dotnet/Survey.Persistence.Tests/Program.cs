@@ -9,6 +9,40 @@ using Survey.Core;
 using Survey.Persistence;
 
 var count = 0;
+await Run("respondent progress, revision conflicts, ownership and atomic completion", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var svc = fixture.Service;
+    var survey = await svc.CreateAsync("Steps", Schema());
+    var id = survey.Id;
+    var v = survey.Versions[0].Id;
+    await svc.PublishAsync(id, survey.Revision, v);
+    var partial = JsonSerializer.SerializeToElement(new { service = new { selection = "yes", comment = "Good" } });
+    var first = new SaveSurveyStep(null, 0, 1, partial);
+    await Throws<ArgumentException>(() => svc.SaveStepAsync(id, v, "a", first with { Step = 1 }));
+    await Throws<ArgumentException>(() => svc.SaveStepAsync(id, v, "a", first with { Answers = JsonSerializer.SerializeToElement(new { }) }));
+    var saved = await svc.SaveStepAsync(id, v, "a", first);
+    Equal("features", saved.NextKey!);
+    Equal(saved.Revision!.Value, (await svc.GetProgressAsync(id, v, "a")).Revision!.Value);
+    Equal("Good", (await svc.GetProgressAsync(id, v, "a")).Answers.GetProperty("service").GetProperty("comment").GetString()!);
+    Equal(false, (await svc.GetProgressAsync(id, v, "b")).Revision.HasValue);
+    var other = await new ApplicationRegistry(fixture.Factory).RegisterAsync("Z", "Other");
+    var foreign = new SurveyService(fixture.Factory, new(other.Id));
+    await Throws<KeyNotFoundException>(() => foreign.GetProgressAsync(id, v, "a"));
+    await Throws<KeyNotFoundException>(() => foreign.SaveStepAsync(id, v, "a", first));
+    await Throws<SurveyConflictException>(() => svc.SaveStepAsync(id, v, "a", first));
+    var newer = await svc.SaveStepAsync(id, v, "a", first with { Revision = saved.Revision });
+    await Throws<SurveyConflictException>(() => svc.SubmitDraftAsync(id, v, "a", Answers(), saved.Revision));
+    await Throws<SurveyConflictException>(() => svc.SubmitAsync(id, v, "a", Answers()));
+    await Throws<ArgumentException>(() => svc.SubmitDraftAsync(id, v, "a", partial, newer.Revision));
+    var receipt = await svc.SubmitDraftAsync(id, v, "a", Answers(), newer.Revision);
+    Equal(receipt, await svc.SubmitDraftAsync(id, v, "a", Answers(), newer.Revision));
+    Equal(receipt.Id, (await svc.GetProgressAsync(id, v, "a")).ReceiptId!.Value);
+    await Throws<SurveyConflictException>(() => svc.SaveStepAsync(id, v, "a", first));
+    await using var db = fixture.Factory.CreateDbContext();
+    Equal(0, await db.Drafts.CountAsync());
+    Equal(1, await db.Responses.CountAsync());
+});
 await Run("relational round-trip preserves lifecycle and historical schema", async () =>
 {
     await using var fixture = await Fixture.Create();

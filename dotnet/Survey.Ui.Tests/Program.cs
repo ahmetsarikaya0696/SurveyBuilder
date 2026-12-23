@@ -202,7 +202,12 @@ await Run("WebAssembly BFF uses cookies and antiforgery without browser bearer t
     Equal(HttpStatusCode.BadRequest, response.StatusCode);
     var bff = new SurveyBffClient(http);
     Equal(SurveyStatus.Published, (await bff.GetPublishedAsync(id)).Status);
-    var receipt = await bff.SubmitAsync(id, version, JsonSerializer.SerializeToElement(new { }));
+    var input = new SaveSurveyStep(null, 0, 1, JsonSerializer.SerializeToElement(new { }));
+    Equal(HttpStatusCode.BadRequest, (await http.PutAsJsonAsync($"/survey-response/{id}/versions/{version}/progress", input)).StatusCode);
+    Equal(version, (await bff.GetProgressAsync(id, version)).VersionId);
+    var progress = await bff.SaveStepAsync(id, version, input);
+    if (progress.Revision == null) throw new Exception("Draft revision missing.");
+    var receipt = await bff.SubmitDraftAsync(id, version, input.Answers, progress.Revision);
     if (receipt.Id == Guid.Empty) throw new Exception("Missing receipt.");
     var csrf = await http.GetStringAsync("/survey-response/csrf");
     if (csrf.Contains(TestTokenProvider.Token)) throw new Exception("Bearer token leaked through BFF.");
@@ -313,6 +318,10 @@ sealed class CentralStub : HttpMessageHandler
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(ManagedSurvey) });
         }
+        if (path.StartsWith("/api/surveys/") && path.EndsWith("/progress"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = JsonContent.Create(new SurveyProgress(Guid.Parse(path.Split('/')[^2]),
+                    request.Method == HttpMethod.Put ? Guid.NewGuid() : null, null, JsonSerializer.SerializeToElement(new { }), null)) });
         if (path.StartsWith("/api/surveys/"))
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = request.Method == HttpMethod.Get
                 ? JsonContent.Create(new SurveyVersion(Guid.NewGuid(), 1, "Anket", JsonSerializer.SerializeToElement(new { display = "form", components = Array.Empty<object>() }), SurveyStatus.Published, DateTimeOffset.UtcNow))

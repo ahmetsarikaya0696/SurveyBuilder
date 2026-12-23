@@ -80,7 +80,12 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
     /// a different payload conflicts. Concurrent responses do not invalidate an editor revision.
     /// </summary>
     public async Task<ResponseReceipt> SubmitAsync(Guid surveyId, Guid versionId, string subjectId,
-        JsonElement answers, CancellationToken cancellationToken = default)
+        JsonElement answers, CancellationToken cancellationToken = default) =>
+        await SubmitDraftAsync(surveyId, versionId, subjectId, answers, null, cancellationToken);
+
+    /// <summary>Commit a final response and delete its matching draft in the same transaction.</summary>
+    public async Task<ResponseReceipt> SubmitDraftAsync(Guid surveyId, Guid versionId, string subjectId,
+        JsonElement answers, Guid? revision, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subjectId);
         if (subjectId != subjectId.Trim()) throw new ArgumentException("Subject cannot have surrounding whitespace.", nameof(subjectId));
@@ -118,6 +123,10 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             if (!await target.AnyAsync(v => v.Status == SurveyVersionStatus.Published, cancellationToken))
                 throw new DbUpdateConcurrencyException("Survey closed during submission.");
+            var winner = await previous.SingleOrDefaultAsync(cancellationToken);
+            if (winner != null) return RetryReceipt(winner, answers);
+            var draft = await CurrentDraft(db, versionId, subjectId, revision, cancellationToken);
+            if (draft != null) db.Drafts.Remove(draft);
             db.Responses.Add(response);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

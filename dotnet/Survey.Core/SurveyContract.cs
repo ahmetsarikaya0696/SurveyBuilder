@@ -40,6 +40,23 @@ public static partial class SurveyContract
         Answers(publishedSchema.GetProperty("components"), answers, "$answers", answers);
     }
 
+    /// <summary>Validates through the current visible page. All supplied values must still conform to the schema.</summary>
+    public static string ValidateStep(JsonElement schema, SaveSurveyStep step)
+    {
+        ValidateSchema(schema);
+        CheckSize(step.Answers);
+        if (step.Answers.ValueKind != JsonValueKind.Object || step.Step is < 0 or >= MaxComponents ||
+            step.PageSize is < 1 or > MaxComponents) throw new ArgumentException("Invalid survey step.");
+        var fields = schema.GetProperty("components");
+        var keys = fields.EnumerateArray().Where(f => Visible(f, step.Answers))
+            .Select(f => f.GetProperty("key").GetString()!).ToArray();
+        var start = step.Step * step.PageSize;
+        if (start >= keys.Length) throw new ArgumentException("Step is no longer visible.");
+        var end = start + step.PageSize;
+        Answers(fields, step.Answers, "$answers", step.Answers, keys.Take(end).ToHashSet(StringComparer.Ordinal));
+        return keys[end < keys.Length ? end : start];
+    }
+
     private static void Components(JsonElement components, string path, int depth, ref int count)
     {
         if (depth > 5) Fail(path, "Container nesting exceeds five levels.");
@@ -109,7 +126,7 @@ public static partial class SurveyContract
         }
     }
 
-    private static void Answers(JsonElement components, JsonElement answers, string path, JsonElement rootAnswers)
+    private static void Answers(JsonElement components, JsonElement answers, string path, JsonElement rootAnswers, HashSet<string>? through = null, bool enforce = true)
     {
         var fields = components.EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
         Object(answers, path, fields.Keys.ToArray());
@@ -119,10 +136,11 @@ public static partial class SurveyContract
             var type = field.GetProperty("type").GetString();
             answers.TryGetProperty(key, out var value);
             var missing = value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null;
+            var validateRequired = enforce && (through is null || through.Contains(key));
             if (type == "container")
             {
                 // Missing containers must still enforce required children.
-                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath, rootAnswers);
+                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath, rootAnswers, null, validateRequired);
                 continue;
             }
             if (!Visible(field, rootAnswers))
@@ -131,7 +149,7 @@ public static partial class SurveyContract
                 continue;
             }
             field.TryGetProperty("validate", out var validation);
-            var required = validation.ValueKind == JsonValueKind.Object &&
+            var required = validateRequired && validation.ValueKind == JsonValueKind.Object &&
                 validation.TryGetProperty("required", out var requiredValue) && requiredValue.GetBoolean();
             if (missing) { if (required) Fail(childPath, "Answer is required."); continue; }
             if (type == "selectboxes")
