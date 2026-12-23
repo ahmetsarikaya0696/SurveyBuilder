@@ -104,7 +104,7 @@ async Task Smoke()
         if ((await y.GetAsync("/sample/api/surveys/" + id)).StatusCode != HttpStatusCode.NotFound) throw new Exception("X survey visible in Y.");
         (await x.GetAsync($"/survey-builder/report/{id}/{versionId}")).EnsureSuccessStatusCode();
         var respondent = await x.GetStringAsync("/respond/" + id);
-        if (!respondent.Contains("<fieldset disabled") || !respondent.Contains("aria-busy=\"true\""))
+        if (!Regex.IsMatch(respondent, @"<fieldset\b[^>]*\sdisabled(?:\s|=|>)", RegexOptions.IgnoreCase) || !respondent.Contains("aria-busy=\"true\""))
             throw new Exception("Prerendered form accepts input before Blazor can handle it.");
         Console.WriteLine("PASS real HTTP: native HTML publish, JWT API, BFF answers, CSRF, retry, reporting and X/Y isolation");
     }
