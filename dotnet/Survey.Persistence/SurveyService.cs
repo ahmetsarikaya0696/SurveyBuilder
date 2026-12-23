@@ -84,8 +84,12 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         await SubmitDraftAsync(surveyId, versionId, subjectId, answers, null, cancellationToken);
 
     /// <summary>Commit a final response and delete its matching draft in the same transaction.</summary>
-    public async Task<ResponseReceipt> SubmitDraftAsync(Guid surveyId, Guid versionId, string subjectId,
-        JsonElement answers, Guid? revision, CancellationToken cancellationToken = default)
+    public Task<ResponseReceipt> SubmitDraftAsync(Guid surveyId, Guid versionId, string subjectId,
+        JsonElement answers, Guid? revision, CancellationToken cancellationToken = default) =>
+        RetryDeadlockAsync(() => SubmitOnceAsync(surveyId, versionId, subjectId, answers, revision, cancellationToken), cancellationToken);
+
+    private async Task<ResponseReceipt> SubmitOnceAsync(Guid surveyId, Guid versionId, string subjectId,
+        JsonElement answers, Guid? revision, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subjectId);
         if (subjectId != subjectId.Trim()) throw new ArgumentException("Subject cannot have surrounding whitespace.", nameof(subjectId));
@@ -132,7 +136,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
             await transaction.CommitAsync(cancellationToken);
             return Receipt(response);
         }
-        catch (DbUpdateException error) when (error is not DbUpdateConcurrencyException)
+        catch (DbUpdateException error) when (error is not DbUpdateConcurrencyException && !IsDeadlock(error))
         {
             // Tekil indeks yarışını kazanan kaydı yalnızca aynı uygulama ve kullanıcı için oku.
             var winner = await previous.Where(r => target.Any(v => v.Id == r.VersionId))

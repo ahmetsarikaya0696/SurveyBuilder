@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Survey.Core;
 
@@ -30,7 +31,10 @@ public sealed partial class SurveyService
     }
 
     /// <summary>Save an answer snapshot only if its revision is still current and the version accepts responses.</summary>
-    public async Task<SurveyProgress> SaveStepAsync(Guid id, Guid versionId, string subject, SaveSurveyStep step, CancellationToken ct = default)
+    public Task<SurveyProgress> SaveStepAsync(Guid id, Guid versionId, string subject, SaveSurveyStep step, CancellationToken ct = default) =>
+        RetryDeadlockAsync(() => SaveStepOnceAsync(id, versionId, subject, step, ct), ct);
+
+    private async Task<SurveyProgress> SaveStepOnceAsync(Guid id, Guid versionId, string subject, SaveSurveyStep step, CancellationToken ct)
     {
         RequireSubject(subject);
         ArgumentNullException.ThrowIfNull(step);
@@ -55,6 +59,29 @@ public sealed partial class SurveyService
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new(versionId, row.Revision, key, step.Answers.Clone(), null);
+    }
+
+
+    // SQL Server error 1205 guarantees the victim transaction was rolled back.
+    // Only this error is retried, from a fresh context, rechecking ownership, version and revision.
+    private static bool IsDeadlock(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is SqlException { Number: 1205 }) return true;
+        return false;
+    }
+
+    private static async Task<T> RetryDeadlockAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return await operation(); }
+            catch (Exception error) when (attempt < 3 && IsDeadlock(error))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25 * (1 << attempt)), ct);
+            }
+        }
     }
 
     private static async Task<ResponseDraftRow?> CurrentDraft(SurveyDbContext db, Guid versionId, string subject, Guid? expected, CancellationToken ct)

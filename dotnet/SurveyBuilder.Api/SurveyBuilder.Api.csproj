@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
-    <Version>0.4.0-preview.3</Version>
+    <Version>0.4.0-preview.4</Version>
     <Description>SurveyBuilder server endpoints, domain and SQL Server migrations.</Description>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
