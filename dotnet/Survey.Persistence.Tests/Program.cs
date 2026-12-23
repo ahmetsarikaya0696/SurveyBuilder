@@ -260,6 +260,34 @@ if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SURVEY_TEST_S
         await using var db = fixture.Factory.CreateDbContext();
         Equal(receipt.Id, (await db.Responses.SingleAsync()).Id);
     });
+    await Run("parallel SQL step saves never overwrite the winning revision", async () =>
+    {
+        await using var fixture = await Fixture.Create();
+        var survey = await fixture.Service.CreateAsync("Step race", Schema());
+        var version = survey.Versions[0].Id;
+        await fixture.Service.PublishAsync(survey.Id, survey.Revision, version);
+        var arrivals = 0;
+        var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task WaitForBoth()
+        {
+            if (Interlocked.Increment(ref arrivals) == 2) barrier.TrySetResult();
+            await barrier.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        async Task<SurveyProgress?> Save(string comment)
+        {
+            var service = new SurveyService(fixture.WithInterceptor(new BeforeSave(WaitForBoth)), fixture.Scope);
+            var step = new SaveSurveyStep(null, 0, 1, JsonSerializer.SerializeToElement(
+                new { service = new { selection = "yes", comment } }));
+            try { return await service.SaveStepAsync(survey.Id, version, "same-user", step); }
+            catch (SurveyConflictException) { return null; }
+        }
+        var results = await Task.WhenAll(Save("First"), Save("Second"));
+        var winner = results.Single(x => x is not null)!;
+        Equal(1, results.Count(x => x is null));
+        Equal(winner.Revision!.Value, (await fixture.Service.GetProgressAsync(survey.Id, version, "same-user")).Revision!.Value);
+        await using var db = fixture.Factory.CreateDbContext();
+        Equal(1, await db.Drafts.CountAsync());
+    });
 }
 Console.WriteLine($"Passed {count} persistence tests.");
 
