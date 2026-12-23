@@ -9,6 +9,7 @@ public sealed class SurveyDbContext(DbContextOptions<SurveyDbContext> options) :
     internal DbSet<ApplicationRow> Applications => Set<ApplicationRow>();
     internal DbSet<SurveyRow> Surveys => Set<SurveyRow>();
     internal DbSet<VersionRow> Versions => Set<VersionRow>();
+    internal DbSet<ResponseDraftRow> Drafts => Set<ResponseDraftRow>();
     internal DbSet<ResponseRow> Responses => Set<ResponseRow>();
 
     /// <inheritdoc />
@@ -37,6 +38,14 @@ public sealed class SurveyDbContext(DbContextOptions<SurveyDbContext> options) :
         version.HasIndex(x => new { x.SurveyId, x.Number }).IsUnique();
         version.Property(x => x.Title).HasMaxLength(200).IsRequired();
         version.Property(x => x.SchemaJson).IsRequired();
+
+        var draft = modelBuilder.Entity<ResponseDraftRow>();
+        draft.ToTable("SurveyResponseDrafts");
+        draft.HasKey(x => new { x.VersionId, x.SubjectId });
+        draft.Property(x => x.SubjectId).HasMaxLength(200);
+        if (Database.IsSqlServer()) draft.Property(x => x.SubjectId).UseCollation("Latin1_General_100_BIN2");
+        draft.Property(x => x.Revision).IsConcurrencyToken();
+        draft.HasOne<VersionRow>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Restrict);
 
         var response = modelBuilder.Entity<ResponseRow>();
         response.ToTable("SurveyResponses");
@@ -87,4 +96,14 @@ internal sealed class ApplicationRow
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IsEnabled { get; set; }
+}
+
+internal sealed class ResponseDraftRow
+{
+    public Guid VersionId { get; set; }
+    public string SubjectId { get; set; } = "";
+    public Guid Revision { get; set; }
+    public string NextKey { get; set; } = "";
+    public string AnswersJson { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
 }

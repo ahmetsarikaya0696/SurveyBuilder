@@ -10,7 +10,7 @@ using C = Survey.Core;
 namespace SurveyBuilder.Hosting;
 
 internal sealed class LocalOperations(IDbContextFactory<P.SurveyDbContext> factory, C.IRuleRunner runner,
-    ISurveyUserContext user, AccessGate gate) : ISurveyOperations
+    ISurveyUserContext user, AccessGate gate) : ISurveyOperations, ISurveyDraftClient
 {
     private P.SurveyService Service(Guid app) => new(factory, new(app), ruleRunner: runner);
     private P.SurveyReporting Reports(Guid app) => new(factory, new(app));
@@ -75,6 +75,21 @@ internal sealed class LocalOperations(IDbContextFactory<P.SurveyDbContext> facto
     public Task<SurveyReceipt> SubmitAsync(Guid id, Guid versionId, JsonElement answers, CancellationToken ct = default) =>
         Run<SurveyReceipt>("SurveyRespondent", async () => {
             var receipt = await Service(user.ApplicationId).SubmitAsync(id, versionId, user.UserId!, answers, ct);
+            return new SurveyReceipt(receipt.Id, receipt.VersionId, receipt.SubmittedAt);
+        }, ct);
+
+    private static SurveyProgress Progress(C.SurveyProgress p) => new(p.VersionId, p.Revision, p.NextKey, p.Answers, p.ReceiptId);
+
+    public Task<SurveyProgress> GetProgressAsync(Guid id, Guid versionId, CancellationToken ct = default) =>
+        Run("SurveyRespondent", async () => Progress(await Service(user.ApplicationId).GetProgressAsync(id, versionId, user.UserId!, ct)), ct);
+
+    public Task<SurveyProgress> SaveStepAsync(Guid id, Guid versionId, SaveSurveyStep step, CancellationToken ct = default) =>
+        Run("SurveyRespondent", async () => Progress(await Service(user.ApplicationId).SaveStepAsync(id, versionId, user.UserId!,
+            new(step.Revision, step.Step, step.PageSize, step.Answers), ct)), ct);
+
+    public Task<SurveyReceipt> SubmitDraftAsync(Guid id, Guid versionId, JsonElement answers, Guid? revision, CancellationToken ct = default) =>
+        Run("SurveyRespondent", async () => {
+            var receipt = await Service(user.ApplicationId).SubmitDraftAsync(id, versionId, user.UserId!, answers, revision, ct);
             return new SurveyReceipt(receipt.Id, receipt.VersionId, receipt.SubmittedAt);
         }, ct);
 

@@ -42,7 +42,8 @@ internal static class RuleEditorChecks
         using var snippets = context.RenderComponent<RuleEditor>(p => p.Add(c => c.BufferKey, conditionalKey));
         foreach (var index in new[] { 2, 3 })
         {
-            snippets.FindAll(".fields button")[index].Click();
+            snippets.FindAll(".fields button").Select((element, position) => (element, position))
+                .Single(item => item.position == index).element.Click();
             snippets.Find(".insert").Click();
         }
         var generated = snippets.Find(".syntax").TextContent;

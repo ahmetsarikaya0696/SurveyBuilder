@@ -123,8 +123,12 @@ public static class SurveyEndpoints
         var respondent = endpoints.MapGroup("/api/surveys").RequireAuthorization("SurveyRespondent");
         respondent.MapGet("/{id:guid}", async (Guid id, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
             Results.Ok(await Service(context, factory).GetPublishedAsync(id, ct)));
+        respondent.MapGet("/{id:guid}/versions/{versionId:guid}/progress", async (Guid id, Guid versionId, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).GetProgressAsync(id, versionId, Current(context).UserId!, ct)));
+        respondent.MapPut("/{id:guid}/versions/{versionId:guid}/progress", async (Guid id, Guid versionId, SaveSurveyStep step, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
+            Results.Ok(await Service(context, factory).SaveStepAsync(id, versionId, Current(context).UserId!, step, ct)));
         respondent.MapPost("/{id:guid}/versions/{versionId:guid}/responses", async (Guid id, Guid versionId, SubmitResponse request, HttpContext context, IDbContextFactory<SurveyDbContext> factory, CancellationToken ct) =>
-            Results.Ok(await Service(context, factory).SubmitAsync(id, versionId, Current(context).UserId!, request.Answers, ct)));
+            Results.Ok(await Service(context, factory).SubmitDraftAsync(id, versionId, Current(context).UserId!, request.Answers, request.Revision, ct)));
     }
 
     private static SurveyReporting Reports(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
@@ -141,4 +145,4 @@ public sealed record RegisterApplication(string Code, string Name);
 public sealed record CreateSurvey(string Title, JsonElement Schema);
 public sealed record EditSurvey(Guid Revision, string Title, JsonElement Schema);
 public sealed record RevisionRequest(Guid Revision);
-public sealed record SubmitResponse(JsonElement Answers);
+public sealed record SubmitResponse(JsonElement Answers, Guid? Revision = null);

@@ -6,4 +6,4 @@ public sealed record SurveyFieldContext(string Id, string Path, string Label, bo
     JsonElement Field, string Value, Func<string,Task> SetValue,
     Func<string,bool> Selected, Func<string,bool,Task> SetChoice);
 
-public sealed record SurveyStepContext(int Number, int Total, Action Previous, Action Next);
+public sealed record SurveyStepContext(int Number, int Total, Action Previous, Func<Task> Next);

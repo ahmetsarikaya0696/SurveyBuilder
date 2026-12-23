@@ -5,13 +5,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
-    <Version>0.3.0-local.2</Version>
+    <Version>0.4.0-preview.3</Version>
     <Description>SurveyBuilder server endpoints, domain and SQL Server migrations.</Description>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <Compile Include="../Survey.Core/*.cs;../Survey.Persistence/*.cs;../Survey.Persistence/Migrations/*.cs;../Survey.Api/*.cs;../Survey.Api/Validation/*.cs"
              Exclude="../Survey.Api/Program.cs;../Survey.Persistence/SurveyDesignTimeFactory.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.16" />
   </ItemGroup>
 </Project>

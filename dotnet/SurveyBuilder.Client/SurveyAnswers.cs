@@ -10,6 +10,21 @@ public sealed class SurveyAnswers
     private readonly JsonObject answers = new();
     /// <summary>Validates and retains an immutable copy of the published schema.</summary>
     public SurveyAnswers(JsonElement schema) { SurveyContract.ValidateSchema(schema); this.schema = schema.Clone(); }
+    /// <summary>Restore a server snapshot for this version and locate the saved visible question.</summary>
+    public int Restore(SurveyProgress progress, int pageSize)
+    {
+        if (pageSize <= 0 || progress.ReceiptId != null || progress.Revision == null)
+            throw new ArgumentException("Invalid draft.");
+        var restored = JsonNode.Parse(progress.Answers.GetRawText()) as JsonObject ?? throw new ArgumentException("Invalid answers.");
+        answers.Clear();
+        foreach (var pair in restored) answers[pair.Key] = pair.Value?.DeepClone();
+        Prune();
+        var visible = schema.GetProperty("components").EnumerateArray().Where(Visible)
+            .Select(f => f.GetProperty("key").GetString()).ToList();
+        var index = visible.IndexOf(progress.NextKey);
+        return Math.Max(index, 0) / pageSize;
+    }
+
     /// <summary>Reads a text or radio value by its full container path.</summary>
     public string Text(string path) => At(path)?.GetValue<string>() ?? "";
     /// <summary>Reads a multi-choice selection.</summary>

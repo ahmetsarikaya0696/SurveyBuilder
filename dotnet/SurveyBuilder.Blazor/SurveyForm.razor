@@ -13,7 +13,7 @@
             @if (HeaderTemplate is not null) { @HeaderTemplate(version) }
             else { <h2 class="@Ui.Classes.Title">@version.Title</h2> }
         </div>
-        <fieldset class="@Ui.Classes.CardBody" disabled="@(!interactive || busy || completed)">
+        <fieldset class="@Ui.Classes.CardBody" disabled="@(!interactive || busy || completed || conflict)">
             <CascadingValue Value="this">
                 <SurveyFields Fields="@(version.Schema.GetProperty("components"))" Answers="answers" InstanceId="@instanceId" Changed="OnChanged" Skip="@(step * PageSize)" Take="@PageSize" />
             </CascadingValue>
@@ -29,10 +29,18 @@
             }
             @if (step+1 == Pages)
             {
+                @if (SaveProgress)
+                {
+                    <button class="@Ui.Classes.SecondaryButton" type="button" @onclick="Next">Taslağı kaydet</button>
+                }
                 @if (SubmitTemplate is not null) { @SubmitTemplate(SubmitAsync) }
-                else { <button class="@Ui.Classes.PrimaryButton" type="button" @onclick="SubmitAsync">Gönder</button> }
+                else { <button class="@Ui.Classes.PrimaryButton" type="button" disabled="@(!interactive || busy || completed || conflict)" @onclick="SubmitAsync">Gönder</button> }
             }
         </fieldset>
+    }
+    @if (conflict)
+    {
+        <button type="button" disabled="@busy" @onclick="LoadAsync">Yerel değişiklikleri bırak ve güncel kaydı yükle</button>
     }
     @if (loadFailed) { <button type="button" disabled="@(!interactive)" @onclick="LoadAsync">Tekrar yükle</button> }
     @if (issues.Length > 0)
@@ -59,12 +67,44 @@
     [Parameter] public RenderFragment<SurveyFieldContext>? SelectTemplate { get; set; }
     [Parameter] public RenderFragment<SurveyFieldContext>? CheckboxTemplate { get; set; }
     [Parameter] public int QuestionsPerStep { get; set; }
+    [Parameter] public bool SaveProgress { get; set; }
+    private Guid? revision;
+    private bool conflict, loadedProgress;
+    private ISurveyDraftClient Drafts => Client as ISurveyDraftClient ?? throw new InvalidOperationException("Draft transport required.");
     private int step;
     private int PageSize => QuestionsPerStep > 0 ? QuestionsPerStep : int.MaxValue;
     private int Pages => QuestionsPerStep <= 0 || version is null || answers is null ? 1 :
         1 + Math.Max(0, version.Schema.GetProperty("components").EnumerateArray().Count(answers.Visible)-1) / PageSize;
-    private void Previous() { if (step > 0) step--; }
-    private void Next() { if (step+1 < Pages) step++; }
+    private void Previous() { if (!busy && !conflict && !completed && step > 0) step--; }
+    private async Task Next()
+    {
+        if (!interactive || busy || disposed || completed || conflict || version is null || answers is null) return;
+        if (!SaveProgress) { if (step+1 < Pages) step++; return; }
+        var current = operation!;
+        busy = true;
+        message = "Taslak kaydediliyor…";
+        try
+        {
+            var input = new SaveSurveyStep(revision, step, Math.Min(200, PageSize), answers.ToJson());
+            SurveyContract.ValidateStep(version.Schema, input);
+            var saved = await Drafts.SaveStepAsync(SurveyId, version.Id, input, current.Token);
+            if (disposed || current != operation) return;
+            if (saved.VersionId != version.Id || saved.Revision == null) throw new InvalidOperationException();
+            revision = saved.Revision;
+            if (step + 1 < Pages) step++;
+            message = "Taslak kaydedildi.";
+        }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (Exception e) when (e is ArgumentException or HttpRequestException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (disposed || current != operation) return;
+            conflict = e is SurveyApiException { StatusCode: HttpStatusCode.Conflict };
+            message = conflict ? "Taslak değişti veya sürüm kapandı. Yanıtlarınızın üzerine yazılmadı."
+                : e is ArgumentException ? "Bu adımdaki zorunlu alanları ve cevaplarınızı kontrol edin."
+                : "Taslak kaydedilemedi. Bu adımda kalıyorsunuz.";
+        }
+        finally { if (current == operation) busy = false; }
+    }
     internal RenderFragment<SurveyFieldContext>? Template(string? type) => (type switch
     {
         "radio" => Ui.RenderRadioAsSelect ? SelectTemplate ?? RadioTemplate : RadioTemplate ?? SelectTemplate,
@@ -92,17 +132,32 @@
         StateHasChanged();
     }
 
-    protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId) await LoadAsync(); step = Math.Min(step, Pages-1); }
+    protected override async Task OnParametersSetAsync() { if (loadedId != SurveyId || loadedProgress != SaveProgress) await LoadAsync(); step = Math.Min(step, Pages-1); }
     private async Task LoadAsync()
     {
         operation?.Cancel(); operation?.Dispose(); operation = new();
-        var current = operation; var requested = SurveyId; loadedId = requested;
+        var current = operation; var requested = SurveyId; loadedId = requested; loadedProgress = SaveProgress; revision = null; conflict = false;
         step = 0; issues = []; busy = true; completed = false; loadFailed = false; version = null; answers = null; message = "Anket yükleniyor…";
         try
         {
             var result = await Client.GetPublishedAsync(requested, current.Token);
             if (disposed || current != operation) return;
-            answers = new(result.Schema); version = result; message = "";
+            var restored = new SurveyAnswers(result.Schema);
+            message = "";
+            if (SaveProgress)
+            {
+                var progress = await Drafts.GetProgressAsync(requested, result.Id, current.Token);
+                if (disposed || current != operation) return;
+                if (progress.VersionId != result.Id) throw new InvalidOperationException();
+                if (progress.ReceiptId != null) { completed = true; message = "Bu anketi daha önce tamamladınız."; return; }
+                if (progress.Revision != null)
+                {
+                    step = restored.Restore(progress, PageSize);
+                    revision = progress.Revision;
+                    message = "Kayıtlı taslağınız yüklendi.";
+                }
+            }
+            answers = restored; version = result;
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
         catch (Exception e) when (e is HttpRequestException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or OperationCanceledException)
@@ -122,13 +177,15 @@
     private void OnChanged() { step = Math.Min(step, Pages-1); issues = []; message = ""; }
     private async Task SubmitAsync()
     {
-        if (!interactive || step+1 != Pages || busy || completed || disposed || version is null || answers is null) return;
+        if (!interactive || step+1 != Pages || conflict || busy || completed || disposed || version is null || answers is null) return;
         var current = operation!; var id = SurveyId; busy = true;
         SurveyReceipt? receipt = null;
         try
         {
             answers.Validate();
-            receipt = await Client.SubmitAsync(id, version.Id, answers.ToJson(), current.Token);
+            receipt = SaveProgress
+                ? await Drafts.SubmitDraftAsync(id, version.Id, answers.ToJson(), revision, current.Token)
+                : await Client.SubmitAsync(id, version.Id, answers.ToJson(), current.Token);
             if (current == operation) { completed = true; message = "Cevabınız kaydedildi."; }
         }
         catch (ArgumentException e) { if (current == operation) message = "Cevaplarınızı kontrol edin: " + e.Message; }
@@ -140,8 +197,10 @@
         catch (Exception e) when (e is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException or OperationCanceledException)
         {
             if (current != operation || disposed) return;
+            conflict = SaveProgress && e is SurveyApiException { StatusCode: HttpStatusCode.Conflict };
             message = e switch
             {
+                SurveyApiException { StatusCode: HttpStatusCode.Conflict } when SaveProgress => "Taslak değişti, sürüm kapandı veya anket tamamlandı.",
                 OperationCanceledException => "Gönderim zaman aşımına uğradı. Aynı cevaplarla tekrar deneyin.",
                 SurveyApiException { StatusCode: HttpStatusCode.Conflict } => "Bu sürüm kapandı veya farklı bir cevabınız zaten kayıtlı.",
                 SurveyApiException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }

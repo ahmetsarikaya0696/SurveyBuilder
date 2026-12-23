@@ -45,14 +45,14 @@ transport.Schema = JsonSerializer.SerializeToElement(new
 component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
 component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
 var postsBeforeValidation = transport.Posts;
-component.Find("section > button").Click();
+component.Find("section > fieldset > button").Click();
 Equal(postsBeforeValidation, transport.Posts);
 component.Find("input[value=no]").Change("no");
 component.Find("textarea").Input("Koşullu cevap");
 component.Find("input[type=checkbox]").Change(true);
 component.Find("input[value=yes]").Change("yes");
 Equal(0, component.FindAll("textarea").Count);
-component.Find("section > button").Click();
+component.Find("section > fieldset > button").Click();
 component.WaitForAssertion(() => Equal(postsBeforeValidation + 1, transport.Posts));
 var submitted = transport.LastAnswers;
 Equal("yes", submitted.GetProperty("choice").GetString());
@@ -63,7 +63,7 @@ transport.RuleRejection = true;
 component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
 component.WaitForAssertion(() => Equal(2, component.FindAll("input[type=radio]").Count));
 component.Find("input[value=yes]").Change("yes");
-component.Find("section > button").Click();
+component.Find("section > fieldset > button").Click();
 component.WaitForAssertion(() => Equal(true, component.Find("[role=alert]").TextContent.Contains("choice Kural iletisi")));
 component.Find("input[value=no]").Change("no");
 Equal(0, component.FindAll("[role=alert]").Count);
@@ -80,15 +80,38 @@ component.Find("textarea").Input("Keep my text");
 foreach (var failure in new Exception[] { new TaskCanceledException(), new InvalidOperationException(), new JsonException() })
 {
     transport.NextFailure = failure;
-    component.Find("section > button").Click();
-    component.WaitForAssertion(() => Equal(false, component.Find("section > button").HasAttribute("disabled")));
+    component.Find("section > fieldset > button").Click();
+    component.WaitForAssertion(() => Equal(false, component.Find("section > fieldset > button").HasAttribute("disabled")));
     Equal(true, component.Find("[role=status]").TextContent.Length > 0);
 }
-component.Find("section > button").Click();
-component.WaitForAssertion(() => Equal(true, component.Find("section > button").HasAttribute("disabled")));
+component.Find("section > fieldset > button").Click();
+component.WaitForAssertion(() => Equal(true, component.Find("section > fieldset > button").HasAttribute("disabled")));
 Equal("Keep my text", transport.LastAnswers.GetProperty("group").GetProperty("comment").GetString());
 Console.WriteLine("PASS timeouts, expired credentials and invalid responses retain answers and permit retry");
 component.Dispose();
+using (var resumeContext = new TestContext())
+{
+    var draft = new DraftTransport();
+    resumeContext.Services.AddSingleton<ISurveyRespondentClient>(draft);
+    var formId = Guid.NewGuid();
+    IRenderedComponent<SurveyForm> Render() => resumeContext.RenderComponent<SurveyForm>(p =>
+        p.Add(x => x.SurveyId, formId).Add(x => x.QuestionsPerStep, 1).Add(x => x.SaveProgress, true));
+    var page = Render();
+    page.FindAll("button").Single(b => b.TextContent == "İleri").Click();
+    Equal(0, draft.Saves);
+    page.Find("input").Input("İlk cevap");
+    page.FindAll("button").Single(b => b.TextContent == "İleri").Click();
+    page.WaitForAssertion(() => Equal(1, draft.Saves));
+    page.Dispose();
+    var resumed = Render();
+    resumed.WaitForAssertion(() => Equal(true, resumed.Markup.Contains("2 / 2")));
+    resumed.FindAll("button").Single(b => b.TextContent == "Geri").Click();
+    Equal("İlk cevap", resumed.Find("input").GetAttribute("value"));
+    draft.Conflict = true;
+    resumed.FindAll("button").Single(b => b.TextContent == "İleri").Click();
+    resumed.WaitForAssertion(() => Equal(true, resumed.Markup.Contains("güncel kaydı yükle")));
+    Console.WriteLine("PASS step validation, save, resume and stale-tab conflict");
+}
 if (context.JSInterop.Invocations.Count != 0) throw new Exception("Native renderer invoked JavaScript.");
 Console.WriteLine("PASS native renderer never invokes JavaScript");
 RuleEditorChecks.Run();
@@ -114,4 +137,30 @@ sealed class TestTransport : HttpMessageHandler
             { Content = JsonContent.Create(new { issues = new[] { new AnswerIssue("choice", "Kural iletisi") } }) };
         return new HttpResponseMessage(FailSubmission ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = JsonContent.Create(new SurveyReceipt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow)) };
     }
+}
+
+sealed class DraftTransport : ISurveyDraftClient
+{
+    private readonly Guid version = Guid.NewGuid();
+    private SurveyProgress? progress;
+    public bool Conflict { get; set; }
+    public int Saves { get; private set; }
+    public Task<SurveyVersion> GetPublishedAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(new SurveyVersion(version, 1, "Test", JsonSerializer.SerializeToElement(new {
+            display = "form", components = new[] { "first", "second" }.Select(key => new {
+                key, label = key, type = "textfield", input = true, validate = new { required = true }
+            }) }), SurveyStatus.Published, DateTimeOffset.UtcNow));
+    public Task<SurveyProgress> GetProgressAsync(Guid id, Guid versionId, CancellationToken ct) =>
+        Task.FromResult(progress ?? new SurveyProgress(version, null, null, JsonSerializer.SerializeToElement(new {}), null));
+    public Task<SurveyProgress> SaveStepAsync(Guid id, Guid versionId, SaveSurveyStep step, CancellationToken ct)
+    {
+        if (Conflict) throw new SurveyApiException(HttpStatusCode.Conflict);
+        Saves++;
+        progress = new(version, Guid.NewGuid(), "second", step.Answers, null);
+        return Task.FromResult(progress);
+    }
+    public Task<SurveyReceipt> SubmitDraftAsync(Guid id, Guid versionId, JsonElement answers, Guid? revision, CancellationToken ct) =>
+        throw new NotSupportedException();
+    public Task<SurveyReceipt> SubmitAsync(Guid id, Guid versionId, JsonElement answers, CancellationToken ct) =>
+        throw new NotSupportedException();
 }
