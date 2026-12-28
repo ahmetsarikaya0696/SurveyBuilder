@@ -209,6 +209,29 @@ El ile stil veya betik kopyalamanız gerekmez.
   açık formda korunur. Kalıcı olması için taslağı kaydedin.
 - Sayfalı rapor ve formül enjeksiyonuna karşı korumalı CSV.
 
+### Soru açıklamaları ve çoklu seçim
+
+[Örnek anket](contracts/choice-limits.schema.json) son 30 günde kullanılan destek
+kanallarını sorar. Katılımcı en fazla üç kanal seçebilir. “Ofis” seçilirse hangi
+ofise gittiği sorulur. “Hiçbiri” seçilince diğer işaretler ve gizlenen ofis yanıtı
+temizlenir. Başka bir kanalı seçmek de “Hiçbiri” işaretini kaldırır.
+
+| Tasarımcıdaki alan | JSON alanı | Kullanım |
+|---|---|---|
+| Soru açıklaması | `help` | Grup dışındaki sorularda en fazla 2.000 karakterlik düz metin |
+| En az ve en çok seçim sayısı | `validate.minSelections`, `validate.maxSelections` | Tam iki seçim için ikisini de `2` yapın |
+| Tek başına seçilecek değer | `validate.exclusiveValue` | Örneğin `none\|Hiçbiri` seçeneği için `none` girin |
+
+Seçim kuralları yalnızca `selectboxes` sorularında kullanılır. Sınırlar pozitif tam
+sayıdır ve birlikte seçilebilen seçenek sayısını aşamaz. Tek başına seçilen değer
+alt sınırdan muaftır. İsteğe bağlı bir soruyu boş bırakmak geçerlidir. Yanıtı zorunlu
+kılmak için `required` veya `requiredIf` kullanın.
+
+Mevcut şemalar değişmeden çalışır. Yeni alanları yayımlamadan önce sunucuyu ve
+formu açan tüm uygulamaları aynı derlemeye güncelleyin. Eski istemciler tanımadıkları
+şema alanlarını reddeder. [Excel şablonu](dotnet/SurveyBuilder.Excel/README.md) artık
+sürüm 2 olarak indirilir. Sürüm 1 dosyaları kendi başlıklarıyla içe aktarılabilir.
+
 ## .NET doğrulama ve yerel örnek
 
 ```sh

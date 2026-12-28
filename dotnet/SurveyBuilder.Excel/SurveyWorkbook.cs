@@ -19,14 +19,15 @@ public sealed record SurveyImportPreview(string Title, JsonElement Schema, IRead
 public static partial class SurveyWorkbook
 {
     public const int MaxBytes = 2 * 1024 * 1024;
-    private const string TemplateVersion = "1";
+    private const string TemplateVersion = "2";
     private static readonly Dictionary<string, string[]> Headers = new()
     {
         ["Meta"] = ["TemplateVersion", "Title"],
         ["Steps"] = ["StepKey", "Title"],
-        ["Questions"] = ["QuestionKey", "Parent", "StepKey", "Type", "Label", "HideLabel", "Rows", "PlainEditor", "VisibleWhen", "VisibleValue"],
+        ["Questions"] = ["QuestionKey", "Parent", "StepKey", "Type", "Label", "HideLabel", "Rows", "PlainEditor", "VisibleWhen", "VisibleValue", "Help"],
         ["Options"] = ["QuestionKey", "Value", "Label"],
-        ["Rules"] = ["Target", "Required", "RequiredWhen", "RequiredValue", "MinLength", "MaxLength", "Min", "Max", "Regex", "CompareField", "CompareOp"],
+        ["Rules"] = ["Target", "Required", "RequiredWhen", "RequiredValue", "MinLength", "MaxLength", "Min", "Max", "Regex", "CompareField", "CompareOp",
+            "MinSelections", "MaxSelections", "ExclusiveValue"],
         ["Files"] = ["QuestionKey", "AllowedExtensions", "MaxSizeBytes"]
     };
 
@@ -76,7 +77,7 @@ public static partial class SurveyWorkbook
                 field.TryGetProperty("conditional", out var visible);
                 sheets["Questions"].Add([key, parent, membership.GetValueOrDefault(path, ""), Value(field, "type"),
                     Value(field, "label"), Value(field, "hideLabel"), Value(field, "rows"),
-                    field.TryGetProperty("editor", out _) ? "true" : "", Value(visible, "when"), Value(visible, "eq")]);
+                    field.TryGetProperty("editor", out _) ? "true" : "", Value(visible, "when"), Value(visible, "eq"), Value(field, "help")]);
                 if (field.TryGetProperty("components", out var nested)) Append(nested, path);
                 if (field.TryGetProperty("values", out var options))
                     foreach (var option in options.EnumerateArray())
@@ -86,7 +87,8 @@ public static partial class SurveyWorkbook
                 rules.TryGetProperty("compare", out var compare);
                 sheets["Rules"].Add([path, Value(rules, "required"), Value(condition, "when"), Value(condition, "eq"),
                     Value(rules, "minLength"), Value(rules, "maxLength"), Value(rules, "min"), Value(rules, "max"),
-                    Value(rules, "regex"), Value(compare, "field"), Value(compare, "op")]);
+                    Value(rules, "regex"), Value(compare, "field"), Value(compare, "op"),
+                    Value(rules, "minSelections"), Value(rules, "maxSelections"), Value(rules, "exclusiveValue")]);
                 if (rules.TryGetProperty("allowedExtensions", out var extensions) || rules.TryGetProperty("maxSizeBytes", out _))
                     sheets["Files"].Add([path, extensions.ValueKind == JsonValueKind.Array ?
                         string.Join(",", extensions.EnumerateArray().Select(e => e.GetString())) : "", Value(rules, "maxSizeBytes")]);
@@ -109,8 +111,7 @@ public static partial class SurveyWorkbook
     private static SurveyImportPreview Map(Dictionary<string, List<Row>> sheets, CancellationToken ct)
     {
         var errors = new List<SurveyImportError>();
-        if (sheets["Meta"] is not [var meta] || meta["TemplateVersion"] != TemplateVersion)
-            throw new InvalidTemplate(new("Meta", 2, "TemplateVersion", "VERSION", "Yalnızca sürüm 1 ve tek bir anket desteklenir."));
+        var meta = sheets["Meta"].Single();
         var title = meta["Title"].Trim();
         if (title.Length is 0 or > 200) errors.Add(meta.Error("Title", "TITLE", "Başlık 1–200 karakter olmalı."));
         var fields = new Dictionary<string, (Row Row, JsonObject Field)>(StringComparer.Ordinal);
@@ -153,6 +154,11 @@ public static partial class SurveyWorkbook
             else items.Add(field);
             if (type == "container") { field["tree"] = true; field["components"] = new JsonArray(); }
             if (type is "radio" or "selectboxes") field["values"] = new JsonArray();
+            if (row["Help"] != "")
+            {
+                if (type == "container") errors.Add(row.Error("Help", "HELP", "Açıklamayı grup yerine soruya ekleyin."));
+                else field["help"] = row["Help"];
+            }
             Boolean(row, "HideLabel", field, "hideLabel");
             Integer(row, "Rows", field, "rows");
             if (row["PlainEditor"] != "")
@@ -190,6 +196,14 @@ public static partial class SurveyWorkbook
             Boolean(row, "Required", rules, "required");
             Integer(row, "MinLength", rules, "minLength");
             Integer(row, "MaxLength", rules, "maxLength");
+            Integer(row, "MinSelections", rules, "minSelections");
+            Integer(row, "MaxSelections", rules, "maxSelections");
+            if (row["ExclusiveValue"] != "")
+            {
+                if (!options.Contains((key, row["ExclusiveValue"])))
+                    errors.Add(row.Error("ExclusiveValue", "REFERENCE", "Bu sorunun Options sayfasındaki seçenek değerlerinden birini girin."));
+                else rules["exclusiveValue"] = row["ExclusiveValue"];
+            }
             if (row["Min"] != "") rules["min"] = row["Min"];
             if (row["Max"] != "") rules["max"] = row["Max"];
             if (row["Regex"] != "") rules["regex"] = row["Regex"];
@@ -228,6 +242,8 @@ public static partial class SurveyWorkbook
         {
             var location = e.Message.Split(':', 2)[0];
             var path = location.StartsWith("$.", StringComparison.Ordinal) ? location[2..] : location;
+            if (path.EndsWith(".help", StringComparison.Ordinal) && fields.TryGetValue(path[..^5], out var question) && question.Row["Help"] != "")
+                return new(title, default, [question.Row.Error("Help", "HELP", "Açıklamayı en fazla 2000 karakterlik düz metin olarak girin.")]);
             var error = path.StartsWith("steps.", StringComparison.Ordinal) && steps.TryGetValue(path[6..], out var step)
                 ? step.Row.Error("StepKey", "STEP", "Adımın başlığını, sırasını ve sorularını kontrol edin.")
                 : path == "steps" ? new SurveyImportError("Steps", 2, "StepKey", "STEP", "Adım sırası ve soru eşlemesi geçersiz.")

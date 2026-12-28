@@ -165,6 +165,10 @@ static async Task VerifyExcel(HttpClient http, string antiforgery)
     var editor = await result.Content.ReadAsStringAsync();
     var version = Regex.Match(editor, "name=\"VersionId\" value=\"([^\"]+)\"").Groups[1].Value;
     if (!Guid.TryParse(id, out _) || !Guid.TryParse(version, out _)) throw new Exception("No draft after Excel confirmation.");
+    if (!editor.Contains("name=\"Fields[1].ExclusiveValue\" value=\"none\"") ||
+        !editor.Contains("name=\"Fields[1].MaxSelections\" value=\"2\"") ||
+        !WebUtility.HtmlDecode(editor).Contains("Son hizmet deneyiminizi düşünün."))
+        throw new Exception("Excel confirmation lost checkbox constraints or question help.");
     using var export = await http.GetAsync(path + id + "/" + version);
     export.EnsureSuccessStatusCode();
     using var zip = new ZipArchive(await export.Content.ReadAsStreamAsync());

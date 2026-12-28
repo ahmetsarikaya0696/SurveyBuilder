@@ -22,6 +22,14 @@ var schema = Json("""
     """);
 const string title = "Örnek anket";
 var data = SurveyWorkbook.Export(title, schema);
+var choices = Json("""
+    {"display":"form","components":[
+      {"type":"container","key":"topic","label":"Konular","tree":true,"input":true,"components":[
+        {"type":"selectboxes","key":"priority","label":"Öncelikler","input":true,"help":"=Önceki dönemi düşünün.",
+         "values":[{"value":"a","label":"A"},{"value":"b","label":"B"},{"value":"none","label":"Hiçbiri"}],
+         "validate":{"minSelections":2,"maxSelections":2,"exclusiveValue":"none"}}]}]}
+    """);
+var choiceData = SurveyWorkbook.Export(title, choices);
 var passed = 0;
 Test("round-trip preserves groups, steps, file limits, conditions, comparisons, dates and literal labels", () =>
 {
@@ -39,13 +47,43 @@ Test("legacy flat schema round-trips without synthesizing steps or validation", 
     using var stream = new MemoryStream(SurveyWorkbook.Export(title, legacy));
     if (!JsonElement.DeepEquals(legacy, SurveyWorkbook.Preview(stream).Schema)) throw new Exception();
 });
+Test("v2 round-trips nested help as literal text, selection limits and the exclusive option", () =>
+{
+    using var stream = new MemoryStream(choiceData);
+    var imported = SurveyWorkbook.Preview(stream);
+    if (!imported.IsValid || !JsonElement.DeepEquals(choices, imported.Schema))
+        throw new Exception(string.Join(", ", imported.Errors));
+});
+Test("v1 imports with original headers and no synthetic settings", () =>
+{
+    using var stream = new MemoryStream(Change(LegacyHeaders));
+    var imported = SurveyWorkbook.Preview(stream);
+    if (!imported.IsValid || !JsonElement.DeepEquals(schema, imported.Schema)) throw new Exception();
+});
+Test("v1 rejects undeclared rule cells", () => Reject(Change(w =>
+{
+    LegacyHeaders(w);
+    w.Worksheet("Rules").Cell("L2").Value = "1";
+}), "COLUMN", "Rules", 2));
+Test("v2 requires the full header even when settings are unused", () =>
+    Reject(Edit("Rules", "N1", ""), "HEADER", "Rules", 1));
+Test("invalid help points to the question even when it has rules", () =>
+    Reject(Edit("Questions", "K3", "<b>Örnek</b>"), "HELP", "Questions", 3, "Help"));
+Test("selection limits cannot be applied to radio buttons", () =>
+    Reject(Edit("Rules", "L2", "1"), "RULE", "Rules", 2));
+Test("exclusive option must exist on the same question", () =>
+    Reject(Change(w => w.Worksheet("Rules").Cell("N2").Value = "missing", choiceData), "REFERENCE", "Rules", 2, "ExclusiveValue"));
+Test("impossible range rejected by the shared contract", () =>
+    Reject(Change(w => w.Worksheet("Rules").Cell("M2").Value = "1", choiceData), "RULE", "Rules", 2));
+Test("v2 rule formulas rejected before evaluation", () =>
+    Reject(Change(w => w.Worksheet("Rules").Cell("M2").FormulaA1 = "1+1", choiceData), "FORMULA", "Rules", 2, "MaxSelections"));
 Test("empty template is editable", () =>
 {
     var empty = Json("""{"display":"form","components":[]}""");
     using var stream = new MemoryStream(SurveyWorkbook.Export(title, empty));
     if (!SurveyWorkbook.Preview(stream).IsValid) throw new Exception();
 });
-Test("unsupported template version", () => Reject(Edit("Meta", "A2", "2"), "VERSION", "Meta", 2));
+Test("unsupported template version", () => Reject(Edit("Meta", "A2", "3"), "VERSION", "Meta", 2));
 Test("duplicate question key", () => Reject(Edit("Questions", "A5", "start"), "QUESTION_KEY", "Questions", 5));
 Test("unknown step", () => Reject(Edit("Questions", "C2", "unknown"), "REFERENCE", "Questions", 2));
 Test("duplicate option", () => Reject(Edit("Options", "B3", "yes"), "DUPLICATE", "Options", 3));
@@ -82,12 +120,20 @@ void Test(string name, Action test)
     Console.WriteLine($"PASS {name}");
 }
 
-static void Reject(byte[] workbook, string code, string? sheet = null, int? row = null)
+static void LegacyHeaders(XLWorkbook workbook)
+{
+    workbook.Worksheet("Meta").Cell("A2").Value = "1";
+    workbook.Worksheet("Questions").Cell("K1").Clear();
+    workbook.Worksheet("Rules").Range("L1:N1").Clear();
+}
+
+static void Reject(byte[] workbook, string code, string? sheet = null, int? row = null, string? column = null)
 {
     using var stream = new MemoryStream(workbook);
     var result = SurveyWorkbook.Preview(stream);
     if (result.IsValid || result.Schema.ValueKind != JsonValueKind.Undefined ||
-        !result.Errors.Any(e => e.Code == code && (sheet is null || e.Sheet == sheet) && (row == null || e.Row == row)))
+        !result.Errors.Any(e => e.Code == code && (sheet is null || e.Sheet == sheet) && (row == null || e.Row == row)
+            && (column is null || e.Column == column)))
         throw new Exception($"Beklenen {code}, dönen: {string.Join(", ", result.Errors)}");
 }
 
@@ -105,9 +151,9 @@ byte[] WithPart(string name, string dataToAdd)
 
 byte[] Edit(string sheet, string address, string value) => Change(w => w.Worksheet(sheet).Cell(address).Value = value);
 
-byte[] Change(Action<XLWorkbook> apply)
+byte[] Change(Action<XLWorkbook> apply, byte[]? source = null)
 {
-    using var original = new MemoryStream(data);
+    using var original = new MemoryStream(source ?? data);
     using var workbook = new XLWorkbook(original);
     apply(workbook);
     using var changed = new MemoryStream();

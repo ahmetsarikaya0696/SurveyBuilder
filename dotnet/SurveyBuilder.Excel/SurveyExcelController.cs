@@ -52,8 +52,22 @@ public sealed class SurveyExcelController(ISurveyOperations client, IDataProtect
         var schema = JsonSerializer.SerializeToElement(new
         {
             display = "form",
-            steps = new[] { new { key = "general", title = "Genel bilgiler", fields = new[] { "answer" } } },
-            components = new[] { new { key = "answer", type = "textfield", input = true, label = "Yanıtınız", validate = new { required = true } } }
+            steps = new[] { new { key = "general", title = "Genel bilgiler", fields = new[] { "answer", "priorities" } } },
+            components = new object[]
+            {
+                new { key = "answer", type = "textfield", input = true, label = "Yanıtınız", validate = new { required = true } },
+                new
+                {
+                    key = "priorities", type = "selectboxes", input = true, label = "Hangi alanlarda iyileştirme bekliyorsunuz?",
+                    help = "Son hizmet deneyiminizi düşünün.",
+                    values = new[]
+                    {
+                        new { value = "speed", label = "Hız" }, new { value = "access", label = "Erişilebilirlik" },
+                        new { value = "support", label = "Destek" }, new { value = "none", label = "Hiçbiri" }
+                    },
+                    validate = new { minSelections = 1, maxSelections = 2, exclusiveValue = "none" }
+                }
+            }
         });
         return File(SurveyWorkbook.Export("Örnek anket", schema, ct), ContentTypeXlsx, "Anket-Sablonu.xlsx");
     }

@@ -6,6 +6,8 @@
 }
 <a href="@Url.Action("Index", "SurveyBuilder")">Anketlere dön</a>
 <p><a href="@Url.Action("Template")">Örnek şablonu indir</a> ve doldur. Mevcut bir anketin Excel çıktısını da kullanabilirsin.</p>
+<p>Sürüm 2 şablonunda soru açıklamalarını <code>Questions</code> sayfasındaki <code>Help</code> sütununa yaz.
+Çoklu seçim sınırları ve “Hiçbiri” örneği <code>Rules</code> sayfasında. Sürüm 1 dosyalarını da yükleyebilirsin.</p>
 <form method="post" enctype="multipart/form-data" action="@Url.Action("Preview")">
     @Html.AntiForgeryToken()
     <label>Excel dosyası (.xlsx, en fazla 2 MiB) <input type="file" name="workbook" accept=".xlsx" required /></label>

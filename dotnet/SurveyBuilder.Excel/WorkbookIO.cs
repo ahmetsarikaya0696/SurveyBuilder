@@ -62,11 +62,21 @@ public static partial class SurveyWorkbook
         using var workbook = OpenWorkbook(source);
         if (workbook.Worksheets.Count != Headers.Count || workbook.Worksheets.Any(s => !Headers.ContainsKey(s.Name)))
             Reject("SHEETS", "Şablonun altı sayfasını ve sayfa adlarını koruyun.");
-        var result = new Dictionary<string, List<Row>>();
         // Shared strings repeat a full field path for every option in a nested group.
         var remaining = 8 * 1024 * 1024;
-        foreach (var (name, header) in Headers)
+        var metadata = ReadSheet("Meta");
+        if (metadata is not [var meta] || meta["TemplateVersion"] is not ("1" or TemplateVersion))
+            throw new InvalidTemplate(new("Meta", 2, "TemplateVersion", "VERSION", "Şablon sürümü 1 veya 2 olmalı ve dosya tek anket içermeli."));
+        var result = new Dictionary<string, List<Row>> { ["Meta"] = metadata };
+        foreach (var name in Headers.Keys)
+            if (name != "Meta") result.Add(name, ReadSheet(name, meta["TemplateVersion"] == "1"));
+        return result;
+
+        List<Row> ReadSheet(string name, bool legacy = false)
         {
+            var header = Headers[name];
+            // V2 only appends columns. Keep their values empty for V1 and reject unlabelled data there.
+            var width = legacy ? name switch { "Questions" => 10, "Rules" => 11, _ => header.Length } : header.Length;
             var sheet = workbook.Worksheet(name);
             var rows = new List<Row>();
             var seenHeader = false;
@@ -79,7 +89,7 @@ public static partial class SurveyWorkbook
                 foreach (var cell in sourceRow.CellsUsed(XLCellsUsedOptions.Contents))
                 {
                     var index = cell.Address.ColumnNumber - 1;
-                    if (index >= header.Length)
+                    if (index >= width)
                         throw new InvalidTemplate(row.Error(cell.Address.ColumnLetter, "COLUMN", "Şablon dışı sütun."));
                     if (cell.HasFormula)
                         throw new InvalidTemplate(row.Error(header[index], "FORMULA", "Formül yerine sabit değer girin."));
@@ -98,7 +108,7 @@ public static partial class SurveyWorkbook
                 }
                 if (rowNumber == 1)
                 {
-                    for (var i = 0; i < header.Length; i++)
+                    for (var i = 0; i < width; i++)
                         if (values[i] != header[i])
                             throw new InvalidTemplate(row.Error(header[i], "HEADER", "Sütun başlığı eksik veya yanlış sırada."));
                     seenHeader = true;
@@ -106,9 +116,8 @@ public static partial class SurveyWorkbook
                 else if (values.Any(v => v != "")) rows.Add(row);
             }
             if (!seenHeader) throw new InvalidTemplate(new(name, 1, header[0], "HEADER", "Başlık satırı eksik."));
-            result.Add(name, rows);
+            return rows;
         }
-        return result;
     }
 
     private static XLWorkbook OpenWorkbook(Stream input)
@@ -133,6 +142,7 @@ public static partial class SurveyWorkbook
         var remaining = MaxExpandedBytes;
         var cells = 0;
         var rows = 0;
+        var lastColumn = 'A' + Headers.Values.Max(columns => columns.Length) - 1;
         var elements = 0;
         var sheets = new Dictionary<string, string>(StringComparer.Ordinal);
         var paths = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -183,7 +193,7 @@ public static partial class SurveyWorkbook
                 if (reader.LocalName == "c")
                 {
                     address = reader.GetAttribute("r") ?? "";
-                    if (++cells > MaxCells || address.Length is < 2 or > 6 || address[0] is < 'A' or > 'K' ||
+                    if (++cells > MaxCells || address.Length is < 2 or > 6 || address[0] < 'A' || address[0] > lastColumn ||
                         !int.TryParse(address.AsSpan(1), out var line) || line is < 1 or > MaxRows)
                         Reject("LIMIT", "Hücre sayısı veya konumu şablon sınırlarının dışında.");
                 }
