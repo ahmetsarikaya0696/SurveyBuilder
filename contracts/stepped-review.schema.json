@@ -1,0 +1,35 @@
+{
+  "display": "form",
+  "steps": [
+    { "key": "period", "title": "Dönem", "fields": ["start", "end"] },
+    { "key": "activity", "title": "Faaliyet", "fields": ["count", "documented"] },
+    { "key": "evidence", "title": "Belge", "fields": ["proof"] }
+  ],
+  "components": [
+    {
+      "type": "date", "input": true, "key": "start", "label": "Başlangıç tarihi",
+      "validate": { "required": true }
+    },
+    {
+      "type": "date", "input": true, "key": "end", "label": "Bitiş tarihi",
+      "validate": { "required": true, "compare": { "field": "start", "op": "gte" } }
+    },
+    {
+      "type": "number", "input": true, "key": "count", "label": "Toplam süre (saat)",
+      "validate": { "min": "0", "max": "240", "required": true }
+    },
+    {
+      "type": "radio", "input": true, "key": "documented", "label": "Katılım belgeniz var mı?",
+      "values": [{ "value": "yes", "label": "Evet" }, { "value": "no", "label": "Hayır" }],
+      "validate": { "required": true }
+    },
+    {
+      "type": "file", "input": true, "key": "proof", "label": "Katılım belgesi",
+      "conditional": { "show": true, "when": "documented", "eq": "yes" },
+      "validate": {
+        "requiredIf": { "when": "documented", "eq": "yes" },
+        "maxSizeBytes": 1048576, "allowedExtensions": [".pdf", ".png", ".jpg", ".jpeg"]
+      }
+    }
+  ]
+}

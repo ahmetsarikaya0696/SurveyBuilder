@@ -3,6 +3,23 @@ using System.Text.Json.Nodes;
 using Survey.Core;
 
 var count = 0;
+Run("sample survey recomputes evidence after editing a previous step", () =>
+{
+    using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "stepped-review.schema.json")));
+    var schema = document.RootElement;
+    var dates = JsonSerializer.SerializeToElement(new { start = "2026-01-01", end = "2026-01-10" });
+    var noFile = JsonSerializer.SerializeToElement(new { start = "2026-01-01", end = "2026-01-10", count = "12.5", documented = "no" });
+    var withFile = JsonSerializer.SerializeToElement(new { start = "2026-01-01", end = "2026-01-10", count = "12.5", documented = "yes" });
+    var next = SurveyContract.ValidateStep(schema, new(null, 0, 1, dates), null, null);
+    Equal("activity", next);
+    var end = SurveyContract.ValidateStep(schema, new(null, 1, 1, noFile), next, dates);
+    Equal("$complete", end);
+    SurveyContract.ValidateSubmission(schema, noFile, end, noFile);
+    var reopened = SurveyContract.ValidateStep(schema, new(null, 1, 1, withFile), end, noFile);
+    Equal("evidence", reopened);
+    Throws<ArgumentException>(() => SurveyContract.ValidateStep(schema, new(null, 2, 1, withFile), reopened, withFile));
+    Throws<SurveyStepIncompleteException>(() => SurveyContract.ValidateSubmission(schema, noFile, reopened, withFile));
+});
 Run("publication freezes schema and title", () =>
 {
     var survey = NewSurvey();

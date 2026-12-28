@@ -2,11 +2,10 @@
 
 ## Kurulum ve uyumluluk
 
-Merkezi API .NET 10 + EF Core 10 + SQL Server kullanır. Client, MVC ve Blazor paketleri
-`0.3.0-preview.5` sürümünde birlikte sınanır. Client sunucu DTO sözleşmesini kullanır;
-MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core veya SQL bağlantısı taşımaz.
-Önce merkezi API'yi güncelleyin, ardından üç paketi birlikte yükseltin. Önceki istemci
-şemaları kabul edilir; yeni koşullu şemaları eski API ile kullanmayın.
+Merkezi API .NET 10, EF Core 10 ve SQL Server kullanır. Client, MVC ve Blazor
+paketlerini aynı sürümden seçin. Bu üç paket tüketiciye EF Core veya SQL bağlantısı
+taşımaz. Önce merkezi API'yi güncelleyin, ardından istemci paketlerini birlikte
+yükseltin. Yeni şema özelliklerini kullanmadan önce bütün istemcileri doğrulayın.
 
 1. SQL bağlantısını `ConnectionStrings__Survey`, JWT değerlerini
    `Authentication__Authority` ve `Authentication__Audience` ile secret store üzerinden verin.
@@ -16,10 +15,35 @@ MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core vey
    `LEGACY_UNASSIGNED` uygulamasını gerçek sahipliğe atamadan etkinleştirmeyin.
 4. TLS reverse proxy arkasında çalıştırın. Merkezi kayıt için `survey.platform`,
    uygulama yönetimi için `survey.manage`, cevaplama için `survey.respond` kullanın.
-   `application_id` ve `sub` yalnızca güvenilir kimlik sağlayıcısından gelmelidir.
+   `application_id`, `sub` ve kullanılıyorsa `tenant_id` ile `organization_id`
+   yalnızca güvenilir kimlik sağlayıcısından gelmelidir.
 5. `/health/live` süreç canlılığını, `/health/ready` SQL bağlantısı ve bekleyen migration
    bulunmadığını bildirir. Hazır olmayan servis 503 döner; bağlantı ayrıntıları yayınlanmaz.
 6. X/Y smoke testini test ortamında çalıştırın. Örnek kimlik üreticisini üretime taşımayın.
+
+## Mevcut sürümlere erişimi koruma
+
+Atama denetimi varsayılan olarak açıktır. Bu değişiklik, yayımlanmış ancak henüz
+kimseye atanmamış sürümlere katılımcı erişimini de kapatır. Kesintiyi önlemek için
+yeni API'yi genel trafiğe açmadan önce şu adımları tamamlayın.
+
+1. Her uygulamada yanıt beklenen sürümleri ve geçmiş yanıtını okuyacak katılımcıları
+   belirleyin. Eski anketlerin kiracı alanı boştur. Yeni bir `tenant_id` değeriyle bu
+   kayıtlara erişilemez. Eski taslak ve yanıtlarda kurum alanı da boştur.
+   Oturuma sonradan `organization_id` eklenirse eski taslaklar ve kişisel yanıtlar
+   görünmez. Kiracı ve kurum eşlemelerini geçişten önce ayrıca doğrulayın.
+2. SurveyBuilder veritabanı için `TenantAssignmentsAndAttachments` dahil bekleyen
+   migration betiğini gözden geçirin. Host uygulamanın migration geçmişini koruyun.
+3. `survey.manage` izni ve doğrulanmış `sub` ile yönetim panelinden veya
+   [atama API'sinden](CENTRAL_SERVICE.md) her sürüme kullanıcı ya da kurum atayın.
+   `Survey:AllowUnassigned` değerini `false` bırakın. Bu ayarı açmak, sunucudaki
+   hiçbir zaman atama yapılmamış tüm kiracısız sürümlerin erişimini genişletir.
+4. Atanmış kullanıcıyla listeleme, taslağa devam ve gönderimi sınayın.
+   Atanmamış bir kullanıcı ve farklı kiracı ile aynı sürümün listede bulunmadığını
+   ve doğrudan okumanın 404 döndürdüğünü doğrulayın. Atamayı geri alarak
+   taslağa ve belgeye erişimin de kesildiğini kontrol edin.
+5. Belge kullanıyorsanız [özel depolama ve tarama](ATTACHMENTS.md) ayarlarını
+   tamamlayın. Veritabanı ve belge deposu için tutarlı yedekler alın.
 
 ## Validasyon işçisi
 
@@ -30,10 +54,11 @@ MVC/Blazor native C#/Razor alanları kullanır. Paketler tüketiciye EF Core vey
    delegasyonunu etkinleştirin. İmajı aşağıdaki komutla deponun kökünden **API'nin
    kullandığı daemon'da** oluşturun. Uzak daemon kullanılıyorsa `DOCKER_HOST` ve taşıma
    kimliği API sürecinin ortamında yapılandırılır.
-3. Host tarafında geliştiriciye `SurveyDeveloper` rolünü, merkezi token'a ilgili
-   `application_id` ve `permission=survey.rules` claim'lerini verin. Katılımcılar
-   eskisi gibi `survey.respond` kullanır. Çok örnekli MVC dağıtımlarında Blazor Server
-   için oturum yakınlığı kullanın.
+3. Geliştiriciye özel C# editörü MVC'de varsayılan olarak kapalıdır. Bu özelliği
+   kullanacaksanız `Survey:Ui:EnableDeveloperEditor=true` ayarını yapın. Geliştiriciye
+   hostta `SurveyDeveloper` rolünü, merkezi token'da ilgili `application_id` ve
+   `permission=survey.rules` claim'lerini verin. Çok örnekli MVC dağıtımlarında
+   Blazor Server için oturum yakınlığı kullanın.
 
 ```sh
 docker build -f dotnet/Survey.RuleWorker/Dockerfile -t survey-rule-worker:1 .
@@ -90,14 +115,17 @@ ve yedekten geri dönüşü değerlendirin; geri yükleme sonrasındaki cevaplar
 
 ## Saklama ve kontrollü silme
 
-Süreyi her uygulamanın sahibi belirler; sistem kendiliğinden süre uydurmaz veya veri silmez.
+Yanıtların saklama süresini her uygulamanın sahibi belirler. Bağlanmamış belgeler
+24 saat sonra otomatik temizliğe uygun hale gelir. Ayrıntılar için
+[belge yaşam döngüsüne](ATTACHMENTS.md) bakın.
 Silmeden önce uygulama, sürüm, tarih aralığı ve beklenen kayıt sayısını salt okunur sorguyla
 belirleyin. Yetkili talebi kaydedin, gerekli export/yedeği alın, yazmaları durdurun ve yalnızca
 hedef kapsamda transaction içinde silin. Kalan sayıları doğrulamadan commit etmeyin.
-Versiyon şemalarını cevaplar varken silmeyin. Uygulama kapsamını SQL sorgusunda da açıkça
-belirtin; subject kimliği farklı uygulamalarda aynı olabilir. Yedeklerin yaşam döngüsü,
+Versiyon şemalarını cevaplar varken silmeyin. SQL sorgusunda uygulama ve kiracı
+kapsamını açıkça belirtin. Aynı kullanıcı kimliği başka kapsamlarda da bulunabilir.
+Yedeklerin yaşam döngüsü,
 export dosyaları ve geri yükleme sonrası silme taleplerinin yeniden uygulanması ayrıca izlenir.
-Otomatik retention veya genel kullanıma açık silme endpoint'i bu sürümde bulunmaz.
+Tamamlanmış yanıtlar için otomatik silme veya genel kullanıma açık silme endpoint'i bulunmaz.
 
 ## Henüz dış ortam gerektiren kontroller
 
