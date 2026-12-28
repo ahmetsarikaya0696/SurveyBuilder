@@ -22,3 +22,6 @@ public sealed class SurveyRoutes
             (other + "/").StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) == 1);
     }
 }
+
+/// <summary>Marks optional management controllers for the host's builder route and authorization conventions.</summary>
+public interface ISurveyManagementController;

@@ -1,4 +1,9 @@
-# SurveyBuilder.Hosting 0.4.0-preview.2 — .NET 10
+# SurveyBuilder.Hosting 0.4.0-preview.4 — .NET 10
+
+Katılımcı erişimi için yönetim ekranından yayımlanan her sürüme bir kullanıcı veya kurum atayın.
+Kiracı ve kurum bilgilerini sunucu kimliğinden okuyun. `Survey:Hosting:TenantIdClaim` ve
+`Survey:Hosting:OrganizationIdClaim` varsayılan olarak `tenant_id` ve `organization_id` kullanır.
+Kurum üyeleri kendi yanıtlarını ayrı kaydeder. Süresi dolan veya kaldırılan atama erişim sağlamaz.
 
 ## 1. Yerel NuGet kaynağı
 
@@ -6,14 +11,14 @@ Repo kökünde `dotnet msbuild dotnet/Survey.Pack.proj` çalıştırın. artifac
 MVC projesinde aşağıdaki referansı kullanın.
 
 ```xml
-<PackageReference Include="SurveyBuilder.Hosting" Version="0.4.0-preview.2" />
+<PackageReference Include="SurveyBuilder.Hosting" Version="0.4.0-preview.4" />
 ```
 
-Hosting transitif olarak SurveyBuilder.Mvc ve Client 0.4.0-preview.2 ile SurveyBuilder.Api 0.4.0-preview.2 getirir.
+Hosting transitif olarak SurveyBuilder.Mvc ve Client 0.4.0-preview.4 ile SurveyBuilder.Api 0.4.0-preview.4 getirir.
 Önceki doğrudan MVC, API ve Client referanslarını kaldırın veya burada belirtilen sürümlerle eşitleyin.
 Merkezi sürüm yönetiminde Directory.Packages.props dosyasını güncelleyin.
-WASM projesine Hosting eklemeyin. Blazor 0.4.0-preview.2 bileşeni kalabilir.
-İstemcide doğrudan SurveyBuilder.Client kullanıyorsanız 0.4.0-preview.2 seçin.
+WASM projesine Hosting eklemeyin. Blazor 0.4.0-preview.4 bileşeni kalabilir.
+İstemcide doğrudan SurveyBuilder.Client kullanıyorsanız 0.4.0-preview.4 seçin.
 
 
 ## 2. Önceki kayıtları değiştirin

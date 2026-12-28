@@ -1,0 +1,18 @@
+.sb-dialog {
+    position:fixed;
+    inset:0;
+    z-index:var(--sb-dialog-z,1055);
+    margin:auto;
+    color:var(--sb-text,CanvasText);
+    background:var(--sb-surface,Canvas);
+    width:min(42rem,94vw);
+    max-height:88dvh;
+    overflow:auto;
+    overflow-wrap:anywhere;
+    box-sizing:border-box;
+    border:1px solid var(--sb-border,color-mix(in srgb,currentColor 22%,transparent));
+    border-radius:1rem;
+    padding:clamp(1rem,4vw,2rem);
+    box-shadow:0 1rem 4rem #0003;
+}
+.sb-dialog > button { float:inline-end; }

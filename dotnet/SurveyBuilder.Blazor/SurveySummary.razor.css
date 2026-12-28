@@ -1,0 +1,3 @@
+.sb-summary { overflow-wrap:anywhere; }
+.sb-summary dt { font-weight:600; margin-block-start:1rem; }
+.sb-summary dd { margin:.25rem 0; white-space:pre-wrap; }

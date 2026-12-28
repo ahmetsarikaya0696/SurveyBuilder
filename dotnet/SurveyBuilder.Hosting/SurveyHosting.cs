@@ -21,6 +21,8 @@ public sealed class SurveyHostingOptions
     public bool ExposeApi { get; set; }
     public Guid ApplicationId { get; set; }
     public Dictionary<string,string> PermissionRoles { get; set; } = new();
+    public string TenantIdClaim { get; set; } = "tenant_id";
+    public string OrganizationIdClaim { get; set; } = "organization_id";
     public string? UserIdClaim { get; set; }
     public bool RemoteAntiforgery { get; set; }
     public SurveyMode Mode { get; set; }
@@ -43,6 +45,8 @@ public static class SurveyHosting
         var mode = section.GetValue<SurveyMode>("Mode");
         services.AddOptions<SurveyHostingOptions>().Bind(section, b => b.ErrorOnUnknownConfiguration = true)
             .Validate(o => Enum.IsDefined(o.Mode) && o.Mode == mode, "Missing or changed Survey hosting mode. Restart required.")
+            .Validate(o => ApplicationScope.ValidId(o.TenantIdClaim) && ApplicationScope.ValidId(o.OrganizationIdClaim) &&
+                !o.TenantIdClaim.Equals(o.OrganizationIdClaim, StringComparison.OrdinalIgnoreCase), "Invalid survey scope claim types.")
             .Validate(o => o.Policies.All(p => p is null || !string.IsNullOrWhiteSpace(p)),
                 "Omit unused host policies instead of supplying blank names.")
             .Validate(o => !string.IsNullOrEmpty(o.PathPrefix) && o.PathPrefix.Length <= 200 &&
@@ -68,9 +72,15 @@ public static class SurveyHosting
             {
                 services.AddDbContextFactory<SurveyDbContext>(configureDatabase);
                 services.AddSurveyApi();
+                if (config["Survey:Files:Directory"] is { Length: > 0 } directory)
+                    services.AddSurveyFiles(directory, config.GetValue("Survey:Files:RequireScan", true));
             }
             services.AddScoped<AccessGate>();
             services.AddScoped<ISurveyOperations, LocalOperations>();
+            services.AddScoped<ISurveyFileClient>(sp => (ISurveyFileClient)sp.GetRequiredService<ISurveyOperations>());
+            services.AddScoped<ISurveyResponseReader>(sp => (ISurveyResponseReader)sp.GetRequiredService<ISurveyOperations>());
+            services.AddScoped<ISurveyAssignmentClient>(sp => (ISurveyAssignmentClient)sp.GetRequiredService<ISurveyOperations>());
+            services.AddScoped<ISurveyCatalog>(sp => (ISurveyCatalog)sp.GetRequiredService<ISurveyOperations>());
             services.AddScoped<ISurveyRespondentClient>(sp => sp.GetRequiredService<ISurveyOperations>());
         }
         else if (mode == SurveyMode.Remote)

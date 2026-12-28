@@ -212,6 +212,181 @@ await Run("WebAssembly BFF uses cookies and antiforgery without browser bearer t
     var csrf = await http.GetStringAsync("/survey-response/csrf");
     if (csrf.Contains(TestTokenProvider.Token)) throw new Exception("Bearer token leaked through BFF.");
 });
+await Run("named steps and declarative rules survive an editor round trip", () =>
+{
+    var editor = new SurveyEditor
+    {
+        Steps = [new() { Key = "intro", Title = "Kapsam" }, new() { Key = "details", Title = "Ayrıntılar" }],
+        Fields = [
+            new() { Key = "opt", Type = "radio", Required = true },
+            new() { Key = "start", Type = "date", Min = "2026-01-01" },
+            new() { Key = "end", Type = "date", Step = 1, CompareField = "start", CompareOperator = "gte" },
+            new() { Key = "value", Type = "number", Step = 1, Min = "0.5", Max = "10" },
+            new() { Key = "reference", Step = 1, RequiredWhen = "opt", RequiredValue = "yes", Regex = "^[A-Z]+$" },
+            new() { Key = "upload", Type = "file", Step = 1, MaxSizeBytes = 1800, AllowedExtensions = ".jpg,.pdf" }
+        ]
+    };
+    var schema = editor.Schema();
+    var version = new SurveyVersion(Guid.NewGuid(), 1, editor.Title, schema, SurveyStatus.Draft, null);
+    var restored = SurveyEditor.From(new SurveyDetails(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [version]));
+    Equal(true, JsonElement.DeepEquals(schema, restored.Schema()));
+    Equal(1, restored.Fields[^1].Step);
+    restored.Steps.Add(new() { Key = "empty", Title = "Empty" });
+    try { restored.Schema(); throw new Exception("Empty step accepted."); } catch (ArgumentException) { }
+    return Task.CompletedTask;
+});
+await Run("choice rules and question help survive editing and appear in the respondent preview", async () =>
+{
+    const string help = "Son 12 ayı düşünün & size uyanları işaretleyin.";
+    var editor = new SurveyEditor { Fields = [new() {
+        Key = "services", Type = "selectboxes", Label = "Hizmetler", Help = help,
+        Choices = "a|A\nb|B\nc|C\nnone|Hiçbiri", MinSelections = 2, MaxSelections = 3, ExclusiveValue = "none"
+    }] };
+    var schema = editor.Schema();
+    var field = schema.GetProperty("components")[0];
+    Equal(help, field.GetProperty("help").GetString());
+    var rules = field.GetProperty("validate");
+    Equal(2, rules.GetProperty("minSelections").GetInt32());
+    Equal(3, rules.GetProperty("maxSelections").GetInt32());
+    Equal("none", rules.GetProperty("exclusiveValue").GetString());
+    var version = new SurveyVersion(Guid.NewGuid(), 1, editor.Title, schema, SurveyStatus.Draft, null);
+    var restored = SurveyEditor.From(new SurveyDetails(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [version]));
+    Equal(true, JsonElement.DeepEquals(schema, restored.Schema()));
+
+    var form = new Dictionary<string, string>
+    {
+        ["__RequestVerificationToken"] = antiforgery, ["Title"] = editor.Title, ["command"] = "preview",
+        ["Fields[0].Type"] = "selectboxes", ["Fields[0].Key"] = "services", ["Fields[0].Label"] = "Hizmetler",
+        ["Fields[0].Choices"] = editor.Fields[0].Choices!, ["Fields[0].Help"] = help,
+        ["Fields[0].MinSelections"] = "2", ["Fields[0].MaxSelections"] = "3", ["Fields[0].ExclusiveValue"] = "none"
+    };
+    using var response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+    response.EnsureSuccessStatusCode();
+    var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    var preview = html.Split("<section aria-label=\"Önizleme\">").Last();
+    if (!preview.Contains(help) || !preview.Contains(SurveyAnswers.SelectionHint(2, 3, "Hiçbiri")) ||
+        !html.Contains("Fields[0].ExclusiveValue\" value=\"none\"") ||
+        !html.Contains("Fields[0].MinSelections\" value=\"2\"") || !html.Contains("Fields[0].MaxSelections\" value=\"3\""))
+        throw new Exception("Question help or selection rules missing from the editor or preview.");
+
+    var before = backend.Writes;
+    form["command"] = "save";
+    form["Fields[0].Type"] = "radio";
+    using var invalid = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+    Equal(HttpStatusCode.OK, invalid.StatusCode);
+    if (!(await invalid.Content.ReadAsStringAsync()).Contains("role=\"alert\""))
+        throw new Exception("Changing the field type silently discarded selection rules.");
+    Equal(before, backend.Writes);
+});
+await Run("preview validates ordered steps and does not create a survey", async () =>
+{
+    var before = backend.Writes;
+    var fields = new Dictionary<string, string>
+    {
+        ["__RequestVerificationToken"] = antiforgery, ["Title"] = "Safety check", ["command"] = "preview",
+        ["Steps[0].Key"] = "basic", ["Steps[0].Title"] = "Step one", ["Steps[1].Key"] = "dates", ["Steps[1].Title"] = "Step two",
+        ["Fields[0].Type"] = "number", ["Fields[0].Key"] = "amount", ["Fields[0].Min"] = "0.1",
+        ["Fields[0].Label"] = "Amount", ["Fields[1].Key"] = "birth", ["Fields[1].Label"] = "Birthday",
+        ["Fields[1].Type"] = "date", ["Fields[1].Step"] = "1"
+    };
+    var response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields));
+    response.EnsureSuccessStatusCode();
+    var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    if (!html.Contains("1. Step one") || !html.Contains("2. Step two") || !html.Contains("type=\"date\""))
+        throw new Exception("Named step preview missing.");
+    fields["command"] = "up-step:1";
+    response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields));
+    html = await response.Content.ReadAsStringAsync();
+    if (!html.Contains("Steps[0].Title\" value=\"Step two") || !html.Contains("value=\"1\" selected=\"selected\">2. Step one"))
+        throw new Exception("Reordered step lost its fields.");
+    fields["command"] = "remove-step:1";
+    response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(fields));
+    html = await response.Content.ReadAsStringAsync();
+    if (!html.Contains("Birthday") || html.Contains("Step two")) throw new Exception("Removing a step lost or misordered fields.");
+    Equal(before, backend.Writes);
+});
+await Run("imported editor text survives browser line endings and control character handling", async () =>
+{
+    const string title = "Ölçüm\r\n2026";
+    const string stepTitle = "Başlık\tA\rB";
+    const string question = "Talep\nBaşlığı\0!";
+    const string option = "  first\r\nsecond|third\nlast\tline  ";
+    const string literal = "json:\"literal\"";
+    const string pattern = "^\\d+\r\n[A-Z]$";
+    const string plainPattern = @"^\d+\\a\n$";
+    var schema = JsonSerializer.SerializeToElement(new
+    {
+        display = "form", steps = new[] { new { key = "page", title = stepTitle, fields = new[] { "opt", "code", "plain" } } },
+        components = new object[] {
+            new { type = "radio", input = true, key = "opt", label = question, help = stepTitle,
+                values = new[] { new { value = "a", label = option }, new { value = "b", label = literal }, new { value = "c", label = "  spaced  " } } },
+            new { type = "textfield", input = true, key = "code", label = literal, validate = new { regex = pattern } },
+            new { type = "textfield", input = true, key = "plain", label = "Code", validate = new { regex = plainPattern } }
+        }
+    });
+    var survey = backend.ManagedSurvey;
+    var draft = survey.Versions.Last() with { Title = title, Schema = schema };
+    backend.ManagedSurvey = survey with { Versions = [draft] };
+    try
+    {
+        var html = await http.GetStringAsync($"/survey-builder/edit/{survey.Id}");
+        var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = antiforgery, ["command"] = "save" };
+        foreach (var name in new[] { "Id", "Revision", "VersionId", "Title", "Steps[0].Key", "Steps[0].Title",
+            "Fields[0].Key", "Fields[0].Label", "Fields[0].Help", "Fields[1].Key", "Fields[1].Label", "Fields[1].Regex",
+            "Fields[2].Key", "Fields[2].Label", "Fields[2].Regex" })
+        {
+            var match = Regex.Match(html, $"name=\"{Regex.Escape(name)}\" value=\"([^\"]*)\"");
+            if (!match.Success) throw new Exception($"Missing {name}");
+            form[name] = WebUtility.HtmlDecode(match.Groups[1].Value);
+            if (form[name].Any(char.IsControl)) throw new Exception($"Unescaped control character in {name}");
+        }
+        Equal(plainPattern, form["Fields[2].Regex"]);
+        form["Fields[0].Type"] = "radio";
+        var choices = Regex.Match(html, @"name=""Fields\[0\]\.Choices""[^>]*>([^<]*)</textarea>");
+        form["Fields[0].Choices"] = WebUtility.HtmlDecode(choices.Groups[1].Value).ReplaceLineEndings("\r\n");
+        Equal(HttpStatusCode.Redirect, (await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form))).StatusCode);
+        var sent = backend.LastEdit;
+        Equal(title, sent.GetProperty("title").GetString());
+        var result = sent.GetProperty("schema");
+        Equal(stepTitle, result.GetProperty("steps")[0].GetProperty("title").GetString());
+        var fields = result.GetProperty("components");
+        Equal(question, fields[0].GetProperty("label").GetString());
+        Equal(stepTitle, fields[0].GetProperty("help").GetString());
+        Equal(true, JsonElement.DeepEquals(schema.GetProperty("components")[0].GetProperty("values"), fields[0].GetProperty("values")));
+        Equal(literal, fields[1].GetProperty("label").GetString());
+        Equal(pattern, fields[1].GetProperty("validate").GetProperty("regex").GetString());
+        Equal(plainPattern, fields[2].GetProperty("validate").GetProperty("regex").GetString());
+        form["Fields[1].Regex"] = "json:\"broken";
+        var invalid = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+        Equal(HttpStatusCode.OK, invalid.StatusCode);
+        if (!(await invalid.Content.ReadAsStringAsync()).Contains("role=\"alert\"")) throw new Exception("Malformed escape accepted.");
+    }
+    finally { backend.ManagedSurvey = survey; }
+});
+await Run("editor accepts a complete form with more than 1024 values", async () =>
+{
+    var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = antiforgery, ["command"] = "preview", ["Title"] = "Medium" };
+    for (var i = 0; i < 64; ++i)
+    {
+        var name = $"Fields[{i}].";
+        form[name + "Key"] = $"question{i}";
+        form[name + "Label"] = $"Question {i}";
+        form[name + "Type"] = "textfield";
+        form[name + "Required"] = form[name + "HideLabel"] = "false";
+        form[name + "MinLength"] = "0";
+        form[name + "MaxLength"] = "10000";
+        form[name + "Rows"] = "3";
+        form[name + "Choices"] = "yes|Evet\r\nno|Hayır";
+        foreach (var key in new[] { "Parent", "When", "EqualsValue", "RequiredWhen", "RequiredValue", "Regex",
+            "Min", "Max", "CompareOperator", "CompareField", "AllowedExtensions", "MaxSizeBytes",
+            "Help", "MinSelections", "MaxSelections", "ExclusiveValue" })
+            form[name + key] = "";
+    }
+    var response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+    response.EnsureSuccessStatusCode();
+    var html = await response.Content.ReadAsStringAsync();
+    if (!html.Contains("<legend>Question 63")) throw new Exception("Final field missing from preview.");
+});
 await Run("application managers cannot open platform console", async () =>
 {
     Equal(HttpStatusCode.Redirect, (await http.GetAsync("/survey-platform")).StatusCode);
@@ -234,6 +409,21 @@ await Run("platform console renders application, survey, version and response se
         if ((await response.Content.ReadAsStringAsync()).Contains(TestTokenProvider.Token)) throw new Exception("Token leaked.");
         route += "/" + Guid.NewGuid();
     }
+});
+await Run("C# developer tools are inaccessible until the host opts in", async () =>
+{
+    var developer = await http.GetAsync("/test-login?developer=1");
+    http.DefaultRequestHeaders.Remove("Cookie");
+    http.DefaultRequestHeaders.Add("Cookie", string.Join("; ", developer.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0])));
+    Equal(HttpStatusCode.NotFound, (await http.GetAsync("/survey-builder/rules")).StatusCode);
+    var html = await http.GetStringAsync($"/survey-builder/edit/{backend.ManagedSurvey.Id}");
+    if (html.Contains("/rules\"") || !html.Contains("/assignments")) throw new Exception("Developer or assignment link visibility incorrect.");
+});
+app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SurveyUiOptions>>().Value.EnableDeveloperEditor = true;
+await Run("opted-in developers use a separate route outside the survey designer", async () =>
+{
+    var html = await http.GetStringAsync($"/survey-builder/edit/{backend.ManagedSurvey.Id}");
+    if (html.Contains("/rules\"")) throw new Exception("Developer tools linked from designer.");
 });
 await Run("developer form preserves source and sample when the central token expires", async () =>
 {
@@ -285,6 +475,12 @@ sealed class TestTokenProvider : ISurveyAccessTokenProvider
 }
 sealed class CentralStub : HttpMessageHandler
 {
+    public JsonElement LastEdit { get; private set; }
+    private async Task<HttpResponseMessage> CaptureEditAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        LastEdit = await request.Content!.ReadFromJsonAsync<JsonElement>(token);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(ManagedSurvey) };
+    }
     public Guid InvalidSurveyId { get; } = Guid.NewGuid();
     public int Writes { get; private set; }
     public Guid ClosedVersion { get; private set; }
@@ -307,6 +503,7 @@ sealed class CentralStub : HttpMessageHandler
         }
         if (path.StartsWith($"/api/management/surveys/{ManagedSurvey.Id}"))
         {
+            if (request.Method == HttpMethod.Put) return CaptureEditAsync(request, cancellationToken);
             if (path.EndsWith("/close"))
             {
                 ClosedVersion = Guid.Parse(path.Split('/')[^2]);

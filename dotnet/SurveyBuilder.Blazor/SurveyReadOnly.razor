@@ -1,0 +1,65 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using System.Text.Json
+@using SurveyBuilder.Client
+@inject ISurveyResponseReader Reader
+@implements IDisposable
+
+<section aria-label="Kaydedilen yanıtlar" aria-busy="@(loading ? "true" : "false")">
+    @if (response?.Schema is { } schema && answers is not null)
+    {
+        <h2>@response.Title</h2>
+        <time datetime="@response.SubmittedAt.ToString("O")">@response.SubmittedAt.ToUniversalTime().ToString("dd.MM.yyyy HH:mm") UTC</time>
+        <SurveySummary Schema="schema" Answers="answers" Browser="@(Reader as SurveyBffClient)"
+                       SurveyId="SurveyId" VersionId="VersionId" />
+    }
+    else if (loading) { <p role="status">Yanıtlar yükleniyor…</p> }
+    else
+    {
+        <p role="alert">Bu sürüme ait yanıtlar yüklenemedi.</p>
+        <button type="button" @onclick="LoadAsync">Tekrar yükle</button>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid SurveyId { get; set; }
+    [Parameter, EditorRequired] public Guid VersionId { get; set; }
+    private (Guid Survey, Guid Version)? loaded;
+    private CancellationTokenSource? operation;
+    private SurveyResponse? response;
+    private SurveyAnswers? answers;
+    private bool loading;
+
+    protected override Task OnParametersSetAsync() =>
+        loaded == (SurveyId, VersionId) ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        operation?.Cancel();
+        operation?.Dispose();
+        var current = operation = new();
+        loaded = (SurveyId, VersionId);
+        response = null;
+        answers = null;
+        loading = true;
+        try
+        {
+            var result = await Reader.GetMyResponseAsync(SurveyId, VersionId, current.Token);
+            if (current != operation || result.Schema is not { } schema) return;
+            answers = SurveyAnswers.FromSubmitted(schema, result.Answers);
+            response = result;
+        }
+        catch (Exception error) when (error is HttpRequestException or InvalidOperationException or ArgumentException or JsonException or OperationCanceledException)
+        {
+            // Yetkisiz, bulunamayan ve süresi dolmuş isteklerde aynı görünüm kullanılır.
+        }
+        finally { if (current == operation) loading = false; }
+    }
+
+    public void Dispose()
+    {
+        operation?.Cancel();
+        operation?.Dispose();
+        operation = null;
+    }
+}

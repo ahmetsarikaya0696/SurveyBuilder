@@ -2,12 +2,26 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Options;
 using SurveyBuilder.Client;
 using SurveyBuilder.Mvc.Rules;
 
 namespace SurveyBuilder.Mvc.Controllers;
 
+// Bu filtre doğrudan URL ve form isteklerinde de model bağlamadan önce çalışır.
+internal sealed class DeveloperEditorFilter(IOptions<SurveyUiOptions> options) : IResourceFilter
+{
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        if (!options.Value.EnableDeveloperEditor) context.Result = new NotFoundResult();
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context) { }
+}
+
 [Authorize(Policy = Registration.RuleDeveloperPolicy)]
+[TypeFilter<DeveloperEditorFilter>]
 [AutoValidateAntiforgeryToken]
 [SurveyRequestErrors]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

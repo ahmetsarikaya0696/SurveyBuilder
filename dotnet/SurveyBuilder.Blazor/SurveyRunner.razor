@@ -1,0 +1,24 @@
+@using Microsoft.AspNetCore.Components
+@using SurveyBuilder.Client
+
+@if (Mode == SurveyRunnerMode.Dialog)
+{
+    <SurveyDialog SurveyId="SurveyId" Visible="Visible" VisibleChanged="VisibleChanged"
+                  Theme="Theme" QuestionsPerStep="QuestionsPerStep" OnCompleted="OnCompleted" OnCancelled="OnCancelled" />
+}
+else
+{
+    <SurveyForm SurveyId="SurveyId" Theme="Theme" QuestionsPerStep="QuestionsPerStep"
+                SaveProgress="true" ReviewBeforeSubmit="true" ShowCompletedResponse="true" OnCompleted="OnCompleted" />
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid SurveyId { get; set; }
+    [Parameter] public SurveyRunnerMode Mode { get; set; }
+    [Parameter] public bool Visible { get; set; } = true;
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public SurveyUiOptions? Theme { get; set; }
+    [Parameter] public int QuestionsPerStep { get; set; }
+    [Parameter] public EventCallback<SurveyReceipt> OnCompleted { get; set; }
+    [Parameter] public EventCallback OnCancelled { get; set; }
+}

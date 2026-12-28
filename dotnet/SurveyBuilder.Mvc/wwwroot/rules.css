@@ -24,3 +24,15 @@
 .sb-root .syntax .comment{font-style:italic}
 .sb-root .syntax .literal{text-decoration:underline dotted}
 .sb-root .error-line{background:color-mix(in srgb,red 25%,transparent)}
+.sb-root { color:var(--sb-text,CanvasText); background:var(--sb-surface,Canvas); }
+.sb-root .sb-field { padding:1rem; margin-block:1.5rem; border:1px solid var(--sb-border, color-mix(in srgb,currentColor 22%,transparent)); border-radius:.6rem; }
+.sb-root .sb-field legend { font-weight:650; padding-inline:.3rem; }
+.sb-root .sb-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); align-items:end; gap:1rem; }
+.sb-root .sb-row :where(input,select) { display:block; width:100%; margin-block-start:.25rem; }
+.sb-root .sb-field details { padding:.6rem 0; border-top:1px solid var(--sb-border, color-mix(in srgb,currentColor 15%,transparent)); }
+.sb-root .sb-field summary { cursor:pointer; font-weight:550; }
+.sb-root :where(a,progress) { accent-color:var(--sb-accent,LinkText); }
+.sb-root :where(button,a,summary,input,select,textarea):focus-visible { outline:2px solid var(--sb-accent,Highlight); outline-offset:2px; }
+.sb-root .sb-stat ul { list-style:none; padding:0; }
+.sb-root .sb-stat label { display:grid; gap:.5rem; align-items:center; grid-template-columns:minmax(5rem,1fr) minmax(0,2fr) auto; }
+.sb-root .sb-stat progress { width:100%; }

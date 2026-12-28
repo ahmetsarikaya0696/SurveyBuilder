@@ -9,7 +9,7 @@ namespace Survey.Core;
 #endif
 
 /// <summary>
-/// Validates the deliberately small server contract: text, choices and containers.
+/// Validates versioned components, named steps and declarative validation rules.
 /// Unsupported Form.io settings fail closed, including scripts, HTML and remote data. Conditions use a restricted choice-equality contract.
 /// Raw builder output must be mapped to this contract before publication; do not strip unknown rules silently.
 /// </summary>
@@ -19,82 +19,73 @@ public static partial class SurveyContract
     private const int MaxComponents = 200;
 
     /// <summary>Rejects unsupported or ambiguous schemas before they can be published.</summary>
-    public static void ValidateSchema(JsonElement schema)
+    public static void ValidateSchema(JsonElement schema) => ValidateSchema(schema, default);
+
+    /// <summary>Checks a candidate version, observing cancellation between components.</summary>
+    public static void ValidateSchema(JsonElement schema, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         CheckSize(schema);
-        Object(schema, "$", "display", "components");
+        Object(schema, "$", "display", "components", "steps");
         if (Text(schema, "display", "$") != "form") Fail("$.display", "Only form display is supported.");
         var count = 0;
-        Components(Required(schema, "components", "$"), "$", 0, ref count);
+        Components(Required(schema, "components", "$"), "$", 0, ref count, cancellationToken);
         Conditions(schema.GetProperty("components"), "", new Dictionary<string, JsonElement>());
+        ValidateSteps(schema);
     }
 
     /// <summary>
     /// Validates answers against a trusted stored version, never a schema supplied with the response.
     /// Unknown fields, choice values and incorrect JSON types are rejected.
     /// </summary>
-    public static void ValidateAnswers(JsonElement publishedSchema, JsonElement answers)
+    public static void ValidateAnswers(JsonElement publishedSchema, JsonElement answers) =>
+        ValidateAnswers(publishedSchema, answers, default);
+
+    /// <summary>Validates a full submission, observing cancellation between questions.</summary>
+    public static void ValidateAnswers(JsonElement publishedSchema, JsonElement answers, CancellationToken cancellationToken)
     {
-        ValidateSchema(publishedSchema);
+        ValidateSchema(publishedSchema, cancellationToken);
         CheckSize(answers);
-        Answers(publishedSchema.GetProperty("components"), answers, "$answers", answers);
+        Answers(publishedSchema.GetProperty("components"), answers, "$answers", answers, cancellationToken: cancellationToken);
     }
 
-    /// <summary>Validates through the current visible page. All supplied values must still conform to the schema.</summary>
-    public static string ValidateStep(JsonElement schema, SaveSurveyStep step)
-    {
-        ValidateSchema(schema);
-        CheckSize(step.Answers);
-        if (step.Answers.ValueKind != JsonValueKind.Object || step.Step is < 0 or >= MaxComponents ||
-            step.PageSize is < 1 or > MaxComponents) throw new ArgumentException("Invalid survey step.");
-        var fields = schema.GetProperty("components");
-        var keys = fields.EnumerateArray().Where(f => Visible(f, step.Answers))
-            .Select(f => f.GetProperty("key").GetString()!).ToArray();
-        var start = step.Step * step.PageSize;
-        if (start >= keys.Length) throw new ArgumentException("Step is no longer visible.");
-        var end = start + step.PageSize;
-        Answers(fields, step.Answers, "$answers", step.Answers, keys.Take(end).ToHashSet(StringComparer.Ordinal));
-        return keys[end < keys.Length ? end : start];
-    }
-
-    private static void Components(JsonElement components, string path, int depth, ref int count)
+    private static void Components(JsonElement components, string path, int depth, ref int count, CancellationToken cancellationToken)
     {
         if (depth > 5) Fail(path, "Container nesting exceeds five levels.");
         if (components.ValueKind != JsonValueKind.Array) Fail(path, "Components must be an array.");
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var component in components.EnumerateArray())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (++count > MaxComponents) Fail(path, "Too many components.");
-            Object(component, path, "type", "key", "label", "input", "validate", "components",
+            Object(component, path, "type", "key", "label", "help", "input", "validate", "components",
                 "tree", "hideLabel", "values", "rows", "editor", "conditional");
             var key = Text(component, "key", path);
             Identifier(key, path);
             if (!keys.Add(key)) Fail(path, "Duplicate component key.");
             var childPath = $"{path}.{key}";
             var type = Text(component, "type", childPath);
-            if (type is not ("container" or "textfield" or "textarea" or "radio" or "selectboxes"))
+            if (type is not ("container" or "textfield" or "textarea" or "radio" or "selectboxes" or "number" or "date" or "file"))
                 Fail(childPath, "Unsupported component type.");
+            if (type == "file" && depth != 0) Fail(childPath, "File fields must be top-level components.");
             PlainText(Text(component, "label", childPath), childPath);
             if (Required(component, "input", childPath).ValueKind != JsonValueKind.True)
                 Fail(childPath, "Input must be true.");
             OptionalBoolean(component, "hideLabel", childPath);
             if (type == "container")
             {
-                Forbid(component, childPath, "validate", "values", "rows", "editor", "conditional");
+                Forbid(component, childPath, "validate", "values", "rows", "editor", "conditional", "help");
                 if (Required(component, "tree", childPath).ValueKind != JsonValueKind.True)
                     Fail(childPath, "Container tree must be true.");
-                Components(Required(component, "components", childPath), childPath, depth + 1, ref count);
+                Components(Required(component, "components", childPath), childPath, depth + 1, ref count, cancellationToken);
                 continue;
             }
             Forbid(component, childPath, "components", "tree");
+            if (component.TryGetProperty("help", out _))
+                PlainText(Text(component, "help", childPath + ".help"), childPath + ".help");
             if (component.TryGetProperty("validate", out var validation))
             {
-                Object(validation, childPath, "required", "minLength", "maxLength");
-                OptionalBoolean(validation, "required", childPath);
-                var min = Length(validation, "minLength", 0, childPath);
-                var max = Length(validation, "maxLength", 10000, childPath);
-                if (min > max) Fail(childPath, "Minimum length exceeds maximum length.");
-                if (type is "radio" or "selectboxes") Forbid(validation, childPath, "minLength", "maxLength");
+                ValidateRules(type, validation, childPath);
             }
             if (type is "radio" or "selectboxes")
             {
@@ -111,11 +102,13 @@ public static partial class SurveyContract
                     if (!seen.Add(value)) Fail(childPath, "Duplicate choice value.");
                     PlainText(Text(choice, "label", childPath), childPath);
                 }
+                if (type == "selectboxes" && validation.ValueKind == JsonValueKind.Object)
+                    ValidateSelectionRules(validation, seen, childPath);
             }
             else
             {
                 Forbid(component, childPath, "values");
-                if (type == "textfield") Forbid(component, childPath, "rows", "editor");
+                if (type != "textarea") Forbid(component, childPath, "rows", "editor");
                 if (component.TryGetProperty("editor", out var editor) &&
                     (editor.ValueKind != JsonValueKind.String || editor.GetString() != ""))
                     Fail(childPath, "Rich text editors are unsupported.");
@@ -126,12 +119,13 @@ public static partial class SurveyContract
         }
     }
 
-    private static void Answers(JsonElement components, JsonElement answers, string path, JsonElement rootAnswers, HashSet<string>? through = null, bool enforce = true)
+    private static void Answers(JsonElement components, JsonElement answers, string path, JsonElement rootAnswers, HashSet<string>? through = null, bool enforce = true, CancellationToken cancellationToken = default)
     {
         var fields = components.EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
         Object(answers, path, fields.Keys.ToArray());
         foreach (var (key, field) in fields)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var childPath = $"{path}.{key}";
             var type = field.GetProperty("type").GetString();
             answers.TryGetProperty(key, out var value);
@@ -140,7 +134,7 @@ public static partial class SurveyContract
             if (type == "container")
             {
                 // Missing containers must still enforce required children.
-                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath, rootAnswers, null, validateRequired);
+                Answers(field.GetProperty("components"), missing ? EmptyObject : value, childPath, rootAnswers, null, validateRequired, cancellationToken);
                 continue;
             }
             if (!Visible(field, rootAnswers))
@@ -149,21 +143,22 @@ public static partial class SurveyContract
                 continue;
             }
             field.TryGetProperty("validate", out var validation);
-            var required = validateRequired && validation.ValueKind == JsonValueKind.Object &&
-                validation.TryGetProperty("required", out var requiredValue) && requiredValue.GetBoolean();
+            var required = validateRequired && IsRequired(field, rootAnswers);
             if (missing) { if (required) Fail(childPath, "Answer is required."); continue; }
             if (type == "selectboxes")
             {
                 var choices = field.GetProperty("values").EnumerateArray().Select(c => c.GetProperty("value").GetString()!).ToArray();
                 Object(value, childPath, choices);
-                var selected = false;
+                var selected = 0;
                 foreach (var choice in value.EnumerateObject())
                 {
                     if (choice.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                         Fail(childPath, "Choice selections must be booleans.");
-                    selected |= choice.Value.GetBoolean();
+                    if (choice.Value.GetBoolean()) selected++;
                 }
-                if (required && !selected) Fail(childPath, "Select at least one choice.");
+                if (required && selected == 0) Fail(childPath, "Select at least one choice.");
+                if (selected > 0 && validation.ValueKind == JsonValueKind.Object)
+                    ValidateSelection(validation, value, selected, childPath, validateRequired);
                 continue;
             }
             if (value.ValueKind != JsonValueKind.String) Fail(childPath, "Answer must be a string.");
@@ -180,6 +175,7 @@ public static partial class SurveyContract
                 var max = Length(validation, "maxLength", 10000, childPath);
                 if (text.Length > max || (text.Length > 0 && text.Length < min))
                     Fail(childPath, "Answer length is outside allowed bounds.");
+                if (text.Length > 0) ValidateValue(type!, validation, text, childPath, rootAnswers, validateRequired);
             }
         }
     }
@@ -195,22 +191,53 @@ public static partial class SurveyContract
             {
                 Object(condition, key, "show", "when", "eq");
                 if (Required(condition, "show", key).ValueKind != JsonValueKind.True) Fail(key, "Condition show must be true.");
-                var source = Text(condition, "when", key);
-                var choice = Text(condition, "eq", key);
-                if (!sources.TryGetValue(source, out var sourceField) ||
-                    !sourceField.GetProperty("values").EnumerateArray().Any(v => v.GetProperty("value").GetString() == choice))
-                    Fail(key, "Condition must reference a preceding unconditional choice and one of its values.");
+                CheckChoiceSource(condition, key, sources);
             }
-            else if (type is "radio" or "selectboxes") sources.Add(key, field);
+            if (field.TryGetProperty("validate", out var validation))
+            {
+                if (validation.TryGetProperty("requiredIf", out var requiredIf))
+                    CheckChoiceSource(requiredIf, key, sources);
+                if (validation.TryGetProperty("compare", out var compare))
+                {
+                    var source = Text(compare, "field", key);
+                    if (!sources.TryGetValue(source, out var earlier) || earlier.GetProperty("type").GetString() != type)
+                        Fail(key, "Compare requires a preceding field of the same type.");
+                }
+            }
+            // Only preceding fields may be referenced, so cycles (also across rule types) cannot be published.
+            sources.Add(key, field);
         }
     }
 
-    private static bool Visible(JsonElement field, JsonElement rootAnswers)
+    private static void CheckChoiceSource(JsonElement condition, string key, Dictionary<string, JsonElement> sources)
     {
-        if (!field.TryGetProperty("conditional", out var condition)) return true;
+        var source = Text(condition, "when", key);
+        var choice = Text(condition, "eq", key);
+        if (!sources.TryGetValue(source, out var earlier) || earlier.TryGetProperty("conditional", out _) ||
+            !earlier.TryGetProperty("values", out var values) ||
+            !values.EnumerateArray().Any(v => v.GetProperty("value").GetString() == choice))
+            Fail(key, "Condition must reference a preceding unconditional choice and one of its values.");
+    }
+
+    private static bool Visible(JsonElement field, JsonElement rootAnswers) =>
+        !field.TryGetProperty("conditional", out var condition) || Matches(condition, rootAnswers);
+
+    internal static bool IsRequired(JsonElement field, JsonElement rootAnswers) =>
+        field.TryGetProperty("validate", out var rules) &&
+        ((rules.TryGetProperty("required", out var required) && required.GetBoolean()) ||
+         (rules.TryGetProperty("requiredIf", out var condition) && Matches(condition, rootAnswers)));
+
+    private static JsonElement ValueAt(JsonElement rootAnswers, string path)
+    {
         var selected = rootAnswers;
-        foreach (var part in condition.GetProperty("when").GetString()!.Split('.'))
-            if (selected.ValueKind != JsonValueKind.Object || !selected.TryGetProperty(part, out selected)) return false;
+        foreach (var part in path.Split('.'))
+            if (selected.ValueKind != JsonValueKind.Object || !selected.TryGetProperty(part, out selected)) return default;
+        return selected;
+    }
+
+    private static bool Matches(JsonElement condition, JsonElement rootAnswers)
+    {
+        var selected = ValueAt(rootAnswers, condition.GetProperty("when").GetString()!);
         var expected = condition.GetProperty("eq").GetString()!;
         return selected.ValueKind == JsonValueKind.String ? selected.GetString() == expected :
             selected.ValueKind == JsonValueKind.Object && selected.TryGetProperty(expected, out var value) && value.ValueKind == JsonValueKind.True;
@@ -280,7 +307,7 @@ public static partial class SurveyContract
     private static void PlainText(string text, string path)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2000 || text.Contains('<') || text.Contains('>'))
-            Fail(path, "Labels must contain plain text, at most 2000 characters.");
+            Fail(path, "Expected non-empty plain text, at most 2000 characters.");
     }
 
     private static void Identifier(string key, string path)
@@ -292,5 +319,6 @@ public static partial class SurveyContract
     [GeneratedRegex(@"\A[a-zA-Z][a-zA-Z0-9_]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex SafeKey();
 
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     private static void Fail(string path, string message) => throw new ArgumentException($"{path}: {message}");
 }

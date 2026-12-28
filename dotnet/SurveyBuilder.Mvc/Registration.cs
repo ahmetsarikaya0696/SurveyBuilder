@@ -12,6 +12,14 @@ public static class Registration
 {
     public const string RuleDeveloperPolicy = "SurveyBuilder.Mvc.RuleDeveloper";
 
+    /// <summary>Registers the native editor using a host-supplied theme or layout.</summary>
+    public static IMvcBuilder AddSurveyBuilderMvc(this IServiceCollection services, Action<SurveyUiOptions> configure)
+    {
+        var mvc = services.AddSurveyBuilderMvc();
+        services.Configure(configure);
+        return mvc;
+    }
+
     /// <summary>The host can replace SurveyBuilderAdmin with its existing policy; antiforgery remains mandatory.</summary>
     public static IMvcBuilder AddSurveyBuilderMvc(this IServiceCollection services)
     {

@@ -1,0 +1,33 @@
+@model SurveyBuilder.Mvc.Controllers.AssignmentPage
+@{
+    Layout = "~/Views/Shared/_SurveyShell.cshtml";
+    ViewData["Title"] = "Anket atamaları";
+    ViewData["SurveyHeading"] = $"{Model.Version.Title} · Sürüm {Model.Version.Number}";
+    var route = new { id = Model.SurveyId, versionId = Model.Version.Id };
+}
+<a href="@Url.Action("Edit", "SurveyBuilder", new { id = Model.SurveyId })">Ankete dön</a>
+<h2>Erişim ver</h2>
+<p>Atama yalnızca bu sürüm için geçerlidir. Kurum atamasında her kullanıcı kendi yanıtını kaydeder.</p>
+<form method="post" action="@Url.Action("Assign", route)">
+    @Html.AntiForgeryToken()
+    <label>Alıcı türü <select name="target"><option value="organization">Kurum</option><option value="user">Kullanıcı</option></select></label>
+    <label>Kimlik <input name="recipient" maxlength="200" required /></label>
+    <label>Son erişim günü (UTC, isteğe bağlı) <input type="date" name="expiry" min="@DateTime.UtcNow.ToString("yyyy-MM-dd")" /></label>
+    <button type="submit">Atama ekle</button>
+</form>
+<h2>Atamalar</h2>
+@if (Model.Grants.Length == 0) { <p>Bu sayfada atama yok.</p> }
+@foreach (var grant in Model.Grants)
+{
+    <form method="post" action="@Url.Action("Revoke", new { id = Model.SurveyId, versionId = Model.Version.Id, assignmentId = grant.Id })">
+        @Html.AntiForgeryToken()
+        <strong>@(grant.UserId == null ? "Kurum" : "Kullanıcı") @(grant.UserId ?? grant.OrganizationId)</strong>
+        <span>@(grant.ExpiresAtUtc is { } end ? $"Bitiş {end.UtcDateTime:dd.MM.yyyy HH:mm} UTC" : "Süresiz")</span>
+        @if (grant.ExpiresAtUtc <= DateTimeOffset.UtcNow) { <span>Süresi doldu</span> }
+        <button type="submit">Erişimi kaldır</button>
+    </form>
+}
+<nav aria-label="Atama sayfaları">
+    @if (Model.Skip > 0) { <a href="?skip=@Math.Max(0, Model.Skip - 25)">Önceki</a> }
+    @if (Model.Grants.Length == 25) { <a href="?skip=@(Model.Skip + 25)">Sonraki</a> }
+</nav>

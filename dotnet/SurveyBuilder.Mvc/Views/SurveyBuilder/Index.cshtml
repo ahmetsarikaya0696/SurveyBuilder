@@ -1,3 +1,5 @@
+@inject Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider Actions
+@using Microsoft.AspNetCore.Mvc.Controllers
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @using SurveyBuilder.Mvc.Controllers
@@ -6,6 +8,9 @@
 <div>
 @{ ViewData["SurveyHeading"] = "Anketler"; }
 <a href="@Url.Content($"~/{RouteSettings.Value.Builder}/edit")">Yeni anket</a>
+@if (Actions.ActionDescriptors.Items.OfType<ControllerActionDescriptor>().Any(a => a.ControllerName == "SurveyExcel" && a.ActionName == "Import")
+    && Url.Action("Import", "SurveyExcel") is { } importUrl)
+{ <a href="@importUrl">Excel’den anket oluştur</a> }
 @if (Model.Items.Count == 0) { <p>Bu sayfada anket bulunmuyor.</p> }
 <ul>
 @foreach (var survey in Model.Items.Take(SurveyListPage.Size))

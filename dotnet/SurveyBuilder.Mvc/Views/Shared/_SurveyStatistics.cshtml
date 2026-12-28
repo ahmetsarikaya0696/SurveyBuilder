@@ -1,0 +1,23 @@
+@model SurveyBuilder.Client.SurveyStatistics
+@foreach (var question in Model.Questions)
+{
+    <section class="sb-stat">
+        <h2>@question.Label</h2>
+        <p>@question.Answered / @Model.Responses kişi yanıtladı.</p>
+        @if (question.Choices.Count != 0)
+        {
+            <ul>
+            @foreach (var choice in question.Choices)
+            {
+                <li>
+                    <label>
+                        @choice.Key
+                        <progress max="@Math.Max(1L, question.Answered)" value="@choice.Value"></progress>
+                        @choice.Value kişi
+                    </label>
+                </li>
+            }
+            </ul>
+        }
+    </section>
+}

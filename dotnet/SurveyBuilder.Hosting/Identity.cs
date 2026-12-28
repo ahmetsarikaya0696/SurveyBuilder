@@ -14,6 +14,8 @@ internal sealed class IdentityContext : ISurveyUserContext
 {
     public Guid ApplicationId { get; }
     public string? UserId { get; }
+    public string? TenantId { get; }
+    public string? OrganizationId { get; }
     private readonly ClaimsIdentity? identity;
     private readonly IReadOnlyDictionary<string,string> roles;
     public IdentityContext(IHttpContextAccessor accessor, IOptions<IdentityOptions> identityOptions,
@@ -31,6 +33,9 @@ internal sealed class IdentityContext : ISurveyUserContext
         var scopes = authenticated.FindAll("application_id").ToArray();
         if (app == Guid.Empty || scopes.Length > 1 ||
             (scopes.Length == 1 && (!Guid.TryParse(scopes[0].Value, out var scoped) || app != scoped))) return;
+        if (!authenticated.ReadOptionalId(options.Value.TenantIdClaim, out var tenant) ||
+            !authenticated.ReadOptionalId(options.Value.OrganizationIdClaim, out var organization)) return;
+        (TenantId, OrganizationId) = (tenant, organization);
         identity = authenticated;
         UserId = subject.Value;
         ApplicationId = app;

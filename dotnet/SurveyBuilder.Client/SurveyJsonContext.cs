@@ -5,6 +5,8 @@ namespace SurveyBuilder.Client;
 
 // Source-generated metadata keeps browser transport safe under WebAssembly publish trimming.
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(SurveyResponse))]
+[JsonSerializable(typeof(SurveyListItem[]))]
 [JsonSerializable(typeof(SurveyVersion))]
 [JsonSerializable(typeof(SurveyReceipt))]
 [JsonSerializable(typeof(SurveyProgress))]
