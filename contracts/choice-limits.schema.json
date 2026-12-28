@@ -1,0 +1,22 @@
+{
+  "display": "form",
+  "components": [
+    {
+      "type": "selectboxes", "input": true, "key": "channels",
+      "label": "Hangi kanallardan destek aldınız?",
+      "help": "Yalnızca son 30 günü düşünün.",
+      "values": [
+        { "value": "email", "label": "E-posta" },
+        { "value": "phone", "label": "Telefon" },
+        { "value": "office", "label": "Ofis" },
+        { "value": "chat", "label": "Canlı destek" },
+        { "value": "none", "label": "Hiçbiri" }
+      ],
+      "validate": { "required": true, "minSelections": 1, "maxSelections": 3, "exclusiveValue": "none" }
+    },
+    {
+      "type": "textfield", "input": true, "key": "branch", "label": "Hangi ofise gittiniz?",
+      "conditional": { "show": true, "when": "channels", "eq": "office" }
+    }
+  ]
+}

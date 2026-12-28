@@ -56,12 +56,50 @@ public sealed class SurveyAnswers
     public bool Selected(string path, string choice) => At(path)?[choice]?.GetValue<bool>() == true;
     /// <summary>Updates text or radio state and clears newly hidden answers.</summary>
     public void SetText(string path, string value) { Set(path, JsonValue.Create(value)); Prune(); }
-    /// <summary>Updates a checkbox and clears newly hidden answers.</summary>
+    /// <summary>Honors the upper limit, clears mutually exclusive choices and removes newly hidden answers.</summary>
     public void SetChoice(string path, string choice, bool selected)
     {
-        if (At(path) is not JsonObject) Set(path, new JsonObject());
-        ((JsonObject)At(path)!)[choice] = selected;
+        if (At(path) is not JsonObject choices)
+        {
+            choices = new JsonObject();
+            Set(path, choices);
+        }
+        if (selected && ChoiceRules(path) is { ValueKind: JsonValueKind.Object } rules)
+        {
+            var exclusive = rules.TryGetProperty("exclusiveValue", out var single) ? single.GetString() : null;
+            if (choice == exclusive) choices.Clear();
+            else
+            {
+                if (exclusive is not null) choices.Remove(exclusive);
+                if (rules.TryGetProperty("maxSelections", out var max) &&
+                    choices.Count(p => p.Value?.GetValue<bool>() == true) >= max.GetInt32()) return;
+            }
+        }
+        choices[choice] = selected;
         Prune();
+    }
+
+    private JsonElement ChoiceRules(string path)
+    {
+        var field = schema;
+        foreach (var key in path.Split('.'))
+            field = field.GetProperty("components").EnumerateArray().First(f => f.GetProperty("key").GetString() == key);
+        return field.TryGetProperty("validate", out var rules) ? rules : default;
+    }
+
+    /// <summary>Formats the choice instructions shared by the designer and the respondent form.</summary>
+    public static string SelectionHint(int? minimum, int? maximum, string? exclusiveLabel)
+    {
+        var limits = (minimum, maximum) switch
+        {
+            (int min, int max) when min == max => $"Tam {min} seçenek işaretleyin.",
+            (int min, int max) => $"En az {min}, en fazla {max} seçenek işaretleyin.",
+            (int min, null) => $"En az {min} seçenek işaretleyin.",
+            (null, int max) => $"En fazla {max} seçenek işaretleyin.",
+            _ => ""
+        };
+        if (exclusiveLabel is null) return limits;
+        return (limits.Length == 0 ? "" : limits + " ") + $"“{exclusiveLabel}” tek başına seçilir.";
     }
     /// <summary>Evaluates the restricted, server-validated equality condition.</summary>
     public bool Visible(JsonElement field) =>

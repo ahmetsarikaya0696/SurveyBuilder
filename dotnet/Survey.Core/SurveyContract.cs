@@ -58,7 +58,7 @@ public static partial class SurveyContract
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (++count > MaxComponents) Fail(path, "Too many components.");
-            Object(component, path, "type", "key", "label", "input", "validate", "components",
+            Object(component, path, "type", "key", "label", "help", "input", "validate", "components",
                 "tree", "hideLabel", "values", "rows", "editor", "conditional");
             var key = Text(component, "key", path);
             Identifier(key, path);
@@ -74,13 +74,15 @@ public static partial class SurveyContract
             OptionalBoolean(component, "hideLabel", childPath);
             if (type == "container")
             {
-                Forbid(component, childPath, "validate", "values", "rows", "editor", "conditional");
+                Forbid(component, childPath, "validate", "values", "rows", "editor", "conditional", "help");
                 if (Required(component, "tree", childPath).ValueKind != JsonValueKind.True)
                     Fail(childPath, "Container tree must be true.");
                 Components(Required(component, "components", childPath), childPath, depth + 1, ref count, cancellationToken);
                 continue;
             }
             Forbid(component, childPath, "components", "tree");
+            if (component.TryGetProperty("help", out _))
+                PlainText(Text(component, "help", childPath + ".help"), childPath + ".help");
             if (component.TryGetProperty("validate", out var validation))
             {
                 ValidateRules(type, validation, childPath);
@@ -100,6 +102,8 @@ public static partial class SurveyContract
                     if (!seen.Add(value)) Fail(childPath, "Duplicate choice value.");
                     PlainText(Text(choice, "label", childPath), childPath);
                 }
+                if (type == "selectboxes" && validation.ValueKind == JsonValueKind.Object)
+                    ValidateSelectionRules(validation, seen, childPath);
             }
             else
             {
@@ -145,14 +149,16 @@ public static partial class SurveyContract
             {
                 var choices = field.GetProperty("values").EnumerateArray().Select(c => c.GetProperty("value").GetString()!).ToArray();
                 Object(value, childPath, choices);
-                var selected = false;
+                var selected = 0;
                 foreach (var choice in value.EnumerateObject())
                 {
                     if (choice.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                         Fail(childPath, "Choice selections must be booleans.");
-                    selected |= choice.Value.GetBoolean();
+                    if (choice.Value.GetBoolean()) selected++;
                 }
-                if (required && !selected) Fail(childPath, "Select at least one choice.");
+                if (required && selected == 0) Fail(childPath, "Select at least one choice.");
+                if (selected > 0 && validation.ValueKind == JsonValueKind.Object)
+                    ValidateSelection(validation, value, selected, childPath, validateRequired);
                 continue;
             }
             if (value.ValueKind != JsonValueKind.String) Fail(childPath, "Answer must be a string.");
@@ -301,7 +307,7 @@ public static partial class SurveyContract
     private static void PlainText(string text, string path)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2000 || text.Contains('<') || text.Contains('>'))
-            Fail(path, "Labels must contain plain text, at most 2000 characters.");
+            Fail(path, "Expected non-empty plain text, at most 2000 characters.");
     }
 
     private static void Identifier(string key, string path)

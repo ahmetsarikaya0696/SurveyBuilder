@@ -73,6 +73,9 @@ public static partial class SurveyContract
                         Fail(path, "Unsupported comparison operator.");
                 }
                 break;
+            case "selectboxes":
+                Object(rules, path, "required", "requiredIf", "minSelections", "maxSelections", "exclusiveValue");
+                break;
             case "file":
                 Object(rules, path, "required", "requiredIf", "maxSizeBytes", "allowedExtensions");
                 _ = FilePolicy(path, rules);
@@ -84,6 +87,36 @@ public static partial class SurveyContract
         OptionalBoolean(rules, "required", path);
         if (rules.TryGetProperty("requiredIf", out var condition))
             Object(condition, path, "when", "eq");
+    }
+
+    private static void ValidateSelectionRules(JsonElement rules, HashSet<string> choices, string path)
+    {
+        var available = choices.Count;
+        if (rules.TryGetProperty("exclusiveValue", out _))
+        {
+            if (!choices.Contains(Text(rules, "exclusiveValue", path)))
+                Fail(path, "Exclusive value must match a choice.");
+            available--;
+        }
+        var min = Length(rules, "minSelections", 1, path);
+        var max = Length(rules, "maxSelections", available, path);
+        if (min < 1 || min > max || max > available)
+            Fail(path, "Selection limits must be positive, ordered and within the non-exclusive choices.");
+    }
+
+    private static void ValidateSelection(JsonElement rules, JsonElement value, int count, string path, bool enforceMinimum)
+    {
+        if (rules.TryGetProperty("exclusiveValue", out var exclusive) &&
+            value.TryGetProperty(exclusive.GetString()!, out var other) && other.GetBoolean())
+        {
+            if (count != 1) Fail(path, "Exclusive choice must be selected alone.");
+            return;
+        }
+        // A partial answer on a later page can still be completed when that page is reached.
+        if (enforceMinimum && rules.TryGetProperty("minSelections", out var min) && count < min.GetInt32())
+            Fail(path, "Too few choices selected.");
+        if (rules.TryGetProperty("maxSelections", out var max) && count > max.GetInt32())
+            Fail(path, "Too many choices selected.");
     }
 
     private static Regex Pattern(JsonElement rules, string path)

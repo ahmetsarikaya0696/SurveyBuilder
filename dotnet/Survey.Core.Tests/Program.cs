@@ -124,6 +124,61 @@ Run("checkboxes reject string booleans, unknown options and no selection", () =>
         Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(ContractSchema(), JsonSerializer.SerializeToElement(answers)));
     }
 });
+Run("multiple choices count true values, accept exclusive answers and reject contradictory or hidden values", () =>
+{
+    var schema = Json(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "choice-limits.schema.json")));
+    SurveyContract.ValidateAnswers(schema, Json("""{"channels":{"email":true,"none":false}}"""));
+    SurveyContract.ValidateAnswers(schema, Json("""{"channels":{"email":true,"phone":true,"office":true},"branch":"Merkez"}"""));
+    SurveyContract.ValidateAnswers(schema, Json("""{"channels":{"none":true,"office":false}}"""));
+    foreach (var json in new[] {
+        """{"channels":{"office":false}}""",
+        """{"channels":{"email":true,"phone":true,"chat":true,"office":true}}""",
+        """{"channels":{"none":true,"office":true}}""",
+        """{"channels":{"none":true},"branch":"Merkez"}""",
+        """{"channels":{"none":true,"none":false}}"""
+    }) Throws<ArgumentException>(() => SurveyContract.ValidateAnswers(schema, Json(json)));
+});
+Run("optional nested limits distinguish silence from an incomplete answer and defer minimum to its page", () =>
+{
+    var schema = Json("""
+        {"display":"form","components":[
+          {"type":"textfield","key":"start","input":true,"label":"Başlangıç"},
+          {"type":"container","key":"group","tree":true,"input":true,"label":"Grup","components":[
+            {"type":"selectboxes","key":"items","input":true,"label":"Tercihler",
+             "values":[{"value":"a","label":"A"},{"value":"b","label":"B"},{"value":"none","label":"Hiçbiri"}],
+             "validate":{"minSelections":2,"maxSelections":2,"exclusiveValue":"none"}}]}]}
+        """);
+    foreach (var json in new[] { "{}", """{"group":{"items":{"a":false,"b":false}}}""",
+        """{"group":{"items":{"a":true,"b":true}}}""", """{"group":{"items":{"none":true}}}""" })
+        SurveyContract.ValidateAnswers(schema, Json(json));
+    var partial = Json("""{"group":{"items":{"a":true,"b":false}}}""");
+    var first = new SaveSurveyStep(null, 0, 1, partial);
+    Equal("group", SurveyContract.ValidateStep(schema, first));
+    Throws<ArgumentException>(() => SurveyContract.ValidateStep(schema, first with { Step = 1 }));
+    Throws<ArgumentException>(() => SurveyContract.ValidateSubmission(schema, partial, null, null));
+});
+Run("impossible limits, unsafe help and rules on the wrong question type cannot be published", () =>
+{
+    var example = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "choice-limits.schema.json"));
+    foreach (var rule in new[] { """{"minSelections":0}""", """{"maxSelections":0}""", """{"maxSelections":"2"}""",
+        """{"minSelections":1.5}""", """{"minSelections":3,"maxSelections":2}""", """{"maxSelections":6}""",
+        """{"exclusiveValue":"none","minSelections":5}""", """{"exclusiveValue":"other"}""", """{"exclusiveValue":false}""" })
+    {
+        var doc = JsonNode.Parse(example)!;
+        doc["components"]![0]!["validate"] = JsonNode.Parse(rule);
+        Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(doc)));
+    }
+    foreach (var text in new[] { " ", "<b>A</b>", new string('x', 2001) })
+    {
+        var doc = JsonNode.Parse(example)!;
+        doc["components"]![0]!["help"] = text;
+        Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(doc)));
+    }
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(Json(example.Replace("selectboxes", "radio"))));
+    var container = JsonNode.Parse(ContractSchema().GetRawText())!;
+    container["components"]![0]!["help"] = "Grup";
+    Throws<ArgumentException>(() => SurveyContract.ValidateSchema(JsonSerializer.SerializeToElement(container)));
+});
 Run("schema and answers enforce size and component limits", () =>
 {
     var schema = JsonNode.Parse(ContractSchema().GetRawText())!;

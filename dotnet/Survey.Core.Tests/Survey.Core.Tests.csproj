@@ -9,4 +9,5 @@
   <ItemGroup><ProjectReference Include="../Survey.Core/Survey.Core.csproj" /></ItemGroup>
   <ItemGroup><None Include="../../contracts/stepped-review.schema.json" Link="stepped-review.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><None Include="../../contracts/choice-comment.schema.json" Link="choice-comment.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><None Include="../../contracts/choice-limits.schema.json" Link="choice-limits.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 <ItemGroup><None Include="../../contracts/conditional.schema.json" Link="conditional.schema.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>

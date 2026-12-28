@@ -304,6 +304,32 @@ try
         Equal(3, trusted.Calls);
         Equal(0, unrelated.Calls);
     });
+    await Run("the API rejects forged checkbox combinations and saves a valid exclusive response", async () =>
+    {
+        token.Value = "X.manage";
+        var schema = JsonSerializer.SerializeToElement(new {
+            display = "form", components = new[] { new {
+                type = "selectboxes", key = "items", input = true, label = "Tercihler", help = "Bu dönem için seçin.",
+                values = new[] { "a", "b", "c", "none" }.Select(value => new { value, label = value }),
+                validate = new { required = true, minSelections = 2, maxSelections = 2, exclusiveValue = "none" }
+            } }
+        });
+        var survey = await client.CreateAsync("Çoklu seçim", schema);
+        var version = survey.Versions.Single().Id;
+        await client.PublishAsync(survey.Id, version, survey.Revision);
+        token.Value = "X.respond";
+        Equal(true, JsonElement.DeepEquals(schema, (await client.GetPublishedAsync(survey.Id)).Schema));
+        foreach (var items in new object[] { new { a = true }, new { a = true, b = true, c = true }, new { a = true, none = true } })
+        {
+            var bad = JsonSerializer.SerializeToElement(new { items });
+            await Failure(HttpStatusCode.BadRequest, () => client.SaveStepAsync(survey.Id, version, new(null, 0, 1, bad)));
+            await Failure(HttpStatusCode.BadRequest, () => client.SubmitAsync(survey.Id, version, bad));
+        }
+        var answer = JsonSerializer.SerializeToElement(new { items = new { none = true } });
+        var saved = await client.SaveStepAsync(survey.Id, version, new(null, 0, 1, answer));
+        await client.SubmitDraftAsync(survey.Id, version, answer, saved.Revision);
+        Equal(true, JsonElement.DeepEquals(answer, (await client.GetMyResponseAsync(survey.Id, version)).Answers));
+    });
     await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
     {
         var live = await http.GetAsync("/health/live");
