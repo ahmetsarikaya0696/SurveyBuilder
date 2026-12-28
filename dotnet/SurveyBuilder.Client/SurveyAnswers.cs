@@ -10,20 +10,45 @@ public sealed class SurveyAnswers
     private readonly JsonObject answers = new();
     /// <summary>Validates and retains an immutable copy of the published schema.</summary>
     public SurveyAnswers(JsonElement schema) { SurveyContract.ValidateSchema(schema); this.schema = schema.Clone(); }
+    /// <summary>Constructs detached answer state from a completed response and its immutable version schema.</summary>
+    public static SurveyAnswers FromSubmitted(JsonElement schema, JsonElement snapshot)
+    {
+        SurveyContract.ValidateAnswers(schema, snapshot);
+        var result = new SurveyAnswers(schema);
+        result.Load(snapshot);
+        return result;
+    }
+
+    private void Load(JsonElement snapshot)
+    {
+        var restored = JsonNode.Parse(snapshot.GetRawText()) as JsonObject ?? throw new ArgumentException("Invalid answers.");
+        answers.Clear();
+        foreach (var pair in restored) answers[pair.Key] = pair.Value?.DeepClone();
+        Prune();
+    }
+
     /// <summary>Restore a server snapshot for this version and locate the saved visible question.</summary>
     public int Restore(SurveyProgress progress, int pageSize)
     {
         if (pageSize <= 0 || progress.ReceiptId != null || progress.Revision == null)
             throw new ArgumentException("Invalid draft.");
-        var restored = JsonNode.Parse(progress.Answers.GetRawText()) as JsonObject ?? throw new ArgumentException("Invalid answers.");
-        answers.Clear();
-        foreach (var pair in restored) answers[pair.Key] = pair.Value?.DeepClone();
-        Prune();
-        var visible = schema.GetProperty("components").EnumerateArray().Where(Visible)
-            .Select(f => f.GetProperty("key").GetString()).ToList();
-        var index = visible.IndexOf(progress.NextKey);
-        return Math.Max(index, 0) / pageSize;
+        Load(progress.Answers);
+        var visible = VisibleKeys();
+        var pages = SurveyContract.Pages(schema, visible, pageSize);
+        return Math.Max(0, SurveyContract.ResumePage(pages, visible, progress.NextKey, schema.TryGetProperty("steps", out _)));
     }
+
+    private string[] VisibleKeys() => schema.GetProperty("components").EnumerateArray().Where(Visible)
+        .Select(f => f.GetProperty("key").GetString()!).ToArray();
+
+    /// <summary>Visible steps from the immutable schema, or host-selected pages on legacy forms.</summary>
+    public IReadOnlyList<SurveyPage> Pages(int pageSize) => SurveyContract.Pages(schema, VisibleKeys(), pageSize);
+
+    /// <summary>Evaluates static and conditional required rules for a visible question.</summary>
+    public bool Required(JsonElement field) =>
+        field.TryGetProperty("validate", out var rules) &&
+        ((rules.TryGetProperty("required", out var required) && required.GetBoolean()) ||
+         (rules.TryGetProperty("requiredIf", out var condition) && Matches(condition)));
 
     /// <summary>Reads a text or radio value by its full container path.</summary>
     public string Text(string path) => At(path)?.GetValue<string>() ?? "";
@@ -39,9 +64,10 @@ public sealed class SurveyAnswers
         Prune();
     }
     /// <summary>Evaluates the restricted, server-validated equality condition.</summary>
-    public bool Visible(JsonElement field)
+    public bool Visible(JsonElement field) =>
+        !field.TryGetProperty("conditional", out var condition) || Matches(condition);
+    private bool Matches(JsonElement condition)
     {
-        if (!field.TryGetProperty("conditional", out var condition)) return true;
         var value = At(condition.GetProperty("when").GetString()!);
         var expected = condition.GetProperty("eq").GetString()!;
         return value is JsonObject choices ? choices[expected]?.GetValue<bool>() == true : value?.GetValue<string>() == expected;
