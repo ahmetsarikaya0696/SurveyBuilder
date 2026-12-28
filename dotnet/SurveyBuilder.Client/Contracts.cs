@@ -34,7 +34,13 @@ public sealed class SurveySessionException(string message) : InvalidOperationExc
 public class SurveyApiException(HttpStatusCode statusCode) : HttpRequestException($"Survey API returned HTTP {(int)statusCode}.", null, statusCode);
 
 /// <summary>One authorized response.</summary>
-public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers);
+public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers)
+{
+    /// <summary>Original immutable version, supplied only by the respondent read endpoint.</summary>
+    public JsonElement? Schema { get; init; }
+    /// <summary>Original title, including after closure.</summary>
+    public string? Title { get; init; }
+}
 /// <summary>Bounded response page.</summary>
 public sealed record ResponsePage(long Total, IReadOnlyList<SurveyResponse> Items);
 /// <summary>Observed counts, without an inferred completion percentage.</summary>

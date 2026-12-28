@@ -13,6 +13,8 @@ public static class SurveyApiHost
         builder.Services.AddDbContextFactory<SurveyDbContext>(options => options.UseSqlServer(
             builder.Configuration.GetConnectionString("Survey") ?? throw new InvalidOperationException("ConnectionStrings:Survey is required.")));
         builder.Services.AddSurveyApi();
+        if (builder.Configuration["Survey:Files:Directory"] is { Length: > 0 } directory)
+            builder.Services.AddSurveyFiles(directory, builder.Configuration.GetValue("Survey:Files:RequireScan", true));
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -27,14 +29,32 @@ public interface ISurveyUserContext
 {
     Guid ApplicationId { get; }
     string? UserId { get; }
+    string? TenantId => null;
+    string? OrganizationId => null;
     bool HasPermission(string permission);
 }
 
-internal static class SurveyAccess
+public static class SurveyAccess
 {
+    public static ApplicationScope Scope(this ISurveyUserContext user, IConfiguration configuration, Guid? platformApplication = null) =>
+        new(platformApplication ?? user.ApplicationId, user.TenantId, user.OrganizationId, user.UserId)
+        {
+            AllowUnassigned = configuration.GetValue<bool>("Survey:AllowUnassigned")
+        };
+
+    public static bool ReadOptionalId(this ClaimsIdentity identity, string type, out string? value)
+    {
+        var claims = identity.FindAll(type).ToArray();
+        value = claims.Length == 1 ? claims[0].Value : null;
+        return claims.Length == 0 || ApplicationScope.ValidId(value);
+    }
+
     internal static bool Allows(this ISurveyUserContext user, string permission)
     {
-        if (!user.HasPermission(permission)) return false;
+        if (!user.HasPermission(permission) ||
+            (user.TenantId != null && !ApplicationScope.ValidId(user.TenantId)) ||
+            (user.OrganizationId != null && !ApplicationScope.ValidId(user.OrganizationId)) ||
+            (user.UserId != null && !ApplicationScope.ValidId(user.UserId))) return false;
         if (permission == "survey.platform") return true;
         if (user.ApplicationId == Guid.Empty) return false;
         return permission != "survey.respond" ||
@@ -44,17 +64,23 @@ internal static class SurveyAccess
 
 internal sealed class ClaimsSurveyUserContext : ISurveyUserContext
 {
-    private readonly ClaimsPrincipal principal;
+    private readonly ClaimsIdentity? principal;
+    public string? TenantId { get; }
+    public string? OrganizationId { get; }
     public Guid ApplicationId { get; }
     public string? UserId { get; }
 
     public ClaimsSurveyUserContext(IHttpContextAccessor accessor)
     {
-        principal = accessor.HttpContext?.User ?? throw new InvalidOperationException("Missing HTTP context.");
-        if (principal.FindAll("application_id").ToArray() is [var app] && Guid.TryParse(app.Value, out var id))
+        if (accessor.HttpContext?.User.Identities.Where(i => i.IsAuthenticated).ToArray() is not [var identity] ||
+            !identity.ReadOptionalId("tenant_id", out var tenant) ||
+            !identity.ReadOptionalId("organization_id", out var org) ||
+            !identity.ReadOptionalId("sub", out var subject)) return;
+        principal = identity;
+        if (identity.FindAll("application_id").ToArray() is [var app] && Guid.TryParse(app.Value, out var id))
             ApplicationId = id;
-        if (principal.FindAll("sub").ToArray() is [var subject]) UserId = subject.Value;
+        (TenantId, OrganizationId, UserId) = (tenant, org, subject);
     }
 
-    public bool HasPermission(string permission) => principal.HasClaim("permission", permission);
+    public bool HasPermission(string permission) => principal?.HasClaim("permission", permission) == true;
 }

@@ -16,6 +16,9 @@ public static class ServiceCollectionExtensions
             .AddTypedClient<SurveyBffClient>((http, sp) =>
                 new SurveyBffClient(http, sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SurveyRoutes>>().Value));
         services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyBffClient>());
+        services.AddTransient<ISurveyFileClient>(provider => provider.GetRequiredService<SurveyBffClient>());
+        services.AddTransient<ISurveyResponseReader>(provider => provider.GetRequiredService<SurveyBffClient>());
+        services.AddTransient<ISurveyCatalog>(provider => provider.GetRequiredService<SurveyBffClient>());
         return services;
     }
 
@@ -29,6 +32,10 @@ public static class ServiceCollectionExtensions
             throw new ArgumentException("Use an absolute HTTPS address (HTTP only on loopback), without credentials, query or fragment.", nameof(baseAddress));
         var normalized = new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/");
         services.AddTransient<ISurveyRespondentClient>(provider => provider.GetRequiredService<SurveyClient>());
+        services.AddTransient<ISurveyFileClient>(provider => provider.GetRequiredService<SurveyClient>());
+        services.AddTransient<ISurveyResponseReader>(provider => provider.GetRequiredService<SurveyClient>());
+        services.AddTransient<ISurveyCatalog>(provider => provider.GetRequiredService<SurveyClient>());
+        services.AddTransient<ISurveyAssignmentClient>(provider => provider.GetRequiredService<SurveyClient>());
         return services.AddHttpClient(nameof(SurveyClient), client =>
         {
             client.BaseAddress = normalized;

@@ -17,6 +17,14 @@ public sealed class SurveyResponseController(ISurveyOperations client, IAntiforg
     [HttpGet("csrf")]
     public IActionResult Csrf() => Ok(new { token = antiforgery.GetAndStoreTokens(HttpContext).RequestToken });
 
+    [HttpGet("available")]
+    public Task<IActionResult> Available(CancellationToken ct, int skip = 0, int take = 25) =>
+        Execute(async () => await Feature<ISurveyCatalog>().GetAvailableSurveysAsync(skip, take, ct));
+
+    [HttpGet("{id:guid}/versions/{versionId:guid}/mine")]
+    public Task<IActionResult> Mine(Guid id, Guid versionId, CancellationToken ct) =>
+        Execute(async () => await Feature<ISurveyResponseReader>().GetMyResponseAsync(id, versionId, ct));
+
     [HttpGet("{id:guid}")]
     public Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) => Execute(async () => await client.GetPublishedAsync(id, cancellationToken));
 
@@ -32,7 +40,9 @@ public sealed class SurveyResponseController(ISurveyOperations client, IAntiforg
         return await Execute(async () => await Drafts.SaveStepAsync(id, versionId, step, ct));
     }
 
-    private ISurveyDraftClient Drafts => client as ISurveyDraftClient
+    private ISurveyDraftClient Drafts => Feature<ISurveyDraftClient>();
+
+    private T Feature<T>() where T : class => client as T
         ?? throw new SurveyApiException(System.Net.HttpStatusCode.NotImplemented);
 
     [HttpPost("{id:guid}/versions/{versionId:guid}")]

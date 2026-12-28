@@ -17,16 +17,18 @@ public sealed class SurveyHttpBoundary(RequestDelegate next, ILogger<SurveyHttpB
         context.Response.Headers.CacheControl = "no-store";
         try
         {
+            var limit = context.GetEndpoint()?.Metadata.GetMetadata<SurveyFileUploadEndpoint>() is null
+                ? MaxBodyBytes : Survey.Persistence.SurveyFilePolicy.MaxBytes;
             if (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method))
             {
-                if (context.Request.ContentLength > MaxBodyBytes) { await Problem(context, 413, "Request body too large."); return; }
+                if (context.Request.ContentLength > limit) { await Problem(context, 413, "Request body too large."); return; }
                 var original = context.Request.Body;
                 await using var bounded = new MemoryStream();
                 var buffer = new byte[8192];
                 int length;
                 while ((length = await original.ReadAsync(buffer, context.RequestAborted)) > 0)
                 {
-                    if (bounded.Length + length > MaxBodyBytes) { await Problem(context, 413, "Request body too large."); return; }
+                    if (bounded.Length + length > limit) { await Problem(context, 413, "Request body too large."); return; }
                     await bounded.WriteAsync(buffer.AsMemory(0, length), context.RequestAborted);
                 }
                 bounded.Position = 0;
@@ -41,6 +43,9 @@ public sealed class SurveyHttpBoundary(RequestDelegate next, ILogger<SurveyHttpB
         catch (RuleCompilationException) { await Problem(context, 422, "Taslak kuralları güncel anket şemasıyla derlenemedi."); }
         catch (RuleRunnerUnavailableException) { await Problem(context, 503, "Validasyon çalıştırılamadı."); }
         catch (KeyNotFoundException) { await Problem(context, 404, "Resource not found."); }
+        catch (Survey.Persistence.SurveyFileUnavailableException) { await Problem(context, 503, "File service unavailable."); }
+        catch (SurveyStepIncompleteException)
+        { await Results.Json(new { issues = new[] { new AnswerIssue("$", "STEP_INCOMPLETE") } }, statusCode: 422).ExecuteAsync(context); }
         catch (ArgumentException exception) { await Problem(context, 400, exception.Message); }
         catch (SurveyConflictException exception) { await Problem(context, 409, exception.Message); }
         catch (DbUpdateConcurrencyException) { await Problem(context, 409, "Resource changed. Reload and retry."); }

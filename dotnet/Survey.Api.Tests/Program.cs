@@ -31,7 +31,10 @@ builder.Services.AddDbContextFactory<SurveyDbContext>(o =>
 builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", _ => { });
 var fixture = Environment.GetEnvironmentVariable("SURVEY_TEST_RULE_CONTAINER") == "1" ? null : new FixtureRuleRunner();
 if (fixture is not null) builder.Services.AddSingleton<Survey.Core.IRuleRunner>(fixture);
+builder.Configuration["Survey:AllowUnassigned"] = "true";
 builder.Services.AddSurveyApi();
+var attachmentDirectory = Directory.CreateTempSubdirectory("survey-http-files-");
+builder.Services.AddSurveyFiles(attachmentDirectory.FullName, requireScan: false);
 await using var app = builder.Build();
 app.UseAuthentication(); app.UseAuthorization(); app.UseMiddleware<SurveyHttpBoundary>(); app.MapSurveyApi();
 var factory = app.Services.GetRequiredService<IDbContextFactory<SurveyDbContext>>();
@@ -45,6 +48,7 @@ var y = await registry.RegisterAsync("Y", "Y App");
 TestAuthentication.Applications = new() { ["X"] = x.Id, ["Y"] = y.Id };
 await app.StartAsync();
 using var http = app.GetTestClient();
+http.MaxResponseContentBufferSize = 4 * 1024 * 1024;
 var token = new TestToken();
 var client = new SurveyClient(http, token);
 var count = 0;
@@ -173,6 +177,8 @@ try
     });
     await Run("C# rule authoring, Roslyn positions, tenant isolation, preview, publication and enforced submissions",
         () => RuleWorkflowChecks.VerifyAsync(client, token, http, Schema(), fixture));
+    await Run("binary uploads, server limits, private downloads and application isolation",
+        () => AttachmentHttpChecks.RunAsync(client, token, http));
     await Run("developer metadata preserves the full visibility condition for a nested field", async () =>
     {
         token.Value = "X.manage";
@@ -192,6 +198,83 @@ try
         var document = await client.GetRulesAsync(stored.Id, stored.Versions.Single().Id);
         Equal(new RuleCondition("choice", "no"), document.Fields.Single(f => f.Path == "group.comment").Condition);
     });
+    await Run("exact tenant and organization grants, named steps, immutable readback and revocation", async () =>
+    {
+        token.Value = "X.manage.North.office.manager";
+        var def = JsonSerializer.SerializeToElement(new
+        {
+            display = "form",
+            steps = new[] { new { key = "a", title = "A", fields = new[] { "count" } },
+                new { key = "b", title = "B", fields = new[] { "total" } } },
+            components = new object[] {
+                new { type = "number", key = "count", input = true, label = "Sayı", validate = new { required = true, min = "0" } },
+                new { type = "number", key = "total", input = true, label = "Toplam",
+                    validate = new { required = true, compare = new { field = "count", op = "gte" } } }
+            }
+        });
+        var created = await client.CreateAsync("Kurum formu", def);
+        var id = created.Id;
+        var version = created.Versions.Single().Id;
+        var published = await client.PublishAsync(id, version, created.Revision);
+        token.Value = "X.respond.North.123456789012.alice";
+        await Failure(HttpStatusCode.NotFound, () => client.GetPublishedAsync(id));
+        Equal(0, (await client.GetAvailableSurveysAsync()).Length);
+        await Failure(HttpStatusCode.Forbidden, () => client.AssignAsync(id, version, "alice", null, null));
+        token.Value = "X.manage.North.office.manager";
+        await Failure(HttpStatusCode.BadRequest, () => client.AssignAsync(id, version, "alice", "both", null));
+        await Failure(HttpStatusCode.BadRequest, () => client.AssignAsync(id, version, "alice", null, DateTimeOffset.UtcNow.AddDays(-1)));
+        var grant = await client.AssignAsync(id, version, null, "123456789012", null);
+        Equal(grant.Id, (await client.ListAssignmentsAsync(id, version)).Single().Id);
+        await Failure(HttpStatusCode.Conflict, () => client.AssignAsync(id, version, null, "123456789012", null));
+        foreach (var other in new[] { "X.manage", "X.manage.north.office.manager", "Y.manage.North.office.manager" })
+        {
+            token.Value = other;
+            await Failure(HttpStatusCode.NotFound, () => client.GetAsync(id));
+            await Failure(HttpStatusCode.NotFound, () => client.GetStatisticsAsync(id, version));
+            await Failure(HttpStatusCode.NotFound, () => client.RevokeAsync(id, version, grant.Id));
+        }
+        token.Value = "X.respond.North.123456789012.alice";
+        Equal(id, (await client.GetAvailableSurveysAsync()).Single().Id);
+        var first = JsonSerializer.SerializeToElement(new { count = "3" });
+        var all = JsonSerializer.SerializeToElement(new { count = "3", total = "4" });
+        await Failure(HttpStatusCode.UnprocessableEntity, () => client.SaveStepAsync(id, version, new(null, 1, 200, all)));
+        await Failure(HttpStatusCode.UnprocessableEntity, () => client.SubmitAsync(id, version, all));
+        var saved = await client.SaveStepAsync(id, version, new(null, 0, 200, first));
+        Equal("b", saved.NextKey);
+        await Failure(HttpStatusCode.UnprocessableEntity, () => client.SubmitDraftAsync(id, version, all, saved.Revision));
+        var invalid = JsonSerializer.SerializeToElement(new { count = "3", total = "2" });
+        await Failure(HttpStatusCode.BadRequest, () => client.SaveStepAsync(id, version, new(saved.Revision, 1, 1, invalid)));
+        foreach (var other in new[] { "X.respond.South.123456789012.alice", "X.respond.North.abc.alice", "X.respond" })
+        {
+            token.Value = other;
+            await Failure(HttpStatusCode.NotFound, () => client.GetPublishedAsync(id));
+            await Failure(HttpStatusCode.NotFound, () => client.GetProgressAsync(id, version));
+            await Failure(HttpStatusCode.NotFound, () => client.SaveStepAsync(id, version, new(saved.Revision, 1, 1, all)));
+            await Failure(HttpStatusCode.NotFound, () => client.SubmitDraftAsync(id, version, all, saved.Revision));
+        }
+        token.Value = "X.respond.North.123456789012.alice";
+        var ready = await client.SaveStepAsync(id, version, new(saved.Revision, 1, 1, all));
+        var receipt = await client.SubmitDraftAsync(id, version, all, ready.Revision);
+        Equal(receipt.Id, (await client.GetMyResponseAsync(id, version)).Id);
+        token.Value = "X.respond.North.123456789012.bob";
+        await Failure(HttpStatusCode.NotFound, () => client.GetMyResponseAsync(id, version));
+        token.Value = "X.manage.North.office.manager";
+        await client.RevokeAsync(id, version, grant.Id);
+        token.Value = "X.respond.North.123456789012.alice";
+        await Failure(HttpStatusCode.NotFound, () => client.GetMyResponseAsync(id, version));
+        token.Value = "X.manage.North.office.manager";
+        await client.AssignAsync(id, version, "alice", null, DateTimeOffset.UtcNow.AddDays(1));
+        await client.CloseAsync(id, version, published.Revision);
+        token.Value = "X.respond.North.123456789012.alice";
+        var original = await client.GetMyResponseAsync(id, version);
+        Equal("Kurum formu", original.Title);
+        Equal(true, JsonElement.DeepEquals(def, original.Schema!.Value));
+        Equal(0, (await client.GetAvailableSurveysAsync()).Length);
+        token.Value = "X.respond.North.abc.alice";
+        await Failure(HttpStatusCode.NotFound, () => client.GetMyResponseAsync(id, version));
+        token.Value = "X.respond.ambiguous.abc.alice";
+        await Failure(HttpStatusCode.Forbidden, () => client.GetAvailableSurveysAsync());
+    });
     await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
     {
         var live = await http.GetAsync("/health/live");
@@ -209,6 +292,7 @@ try
 finally
 {
     await app.StopAsync();
+    attachmentDirectory.Delete(recursive: true);
     await using var db = await factory.CreateDbContextAsync();
     await db.Database.EnsureDeletedAsync();
 }
@@ -252,9 +336,15 @@ sealed class TestAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> opt
         else
         {
             var parts = token.Split('.');
-            if (parts.Length != 2 || !Applications.TryGetValue(parts[0], out var app) || parts[1] is not ("manage" or "respond" or "rules"))
+            if (parts.Length is not (2 or 5) || !Applications.TryGetValue(parts[0], out var app) || parts[1] is not ("manage" or "respond" or "rules"))
                 return Task.FromResult(AuthenticateResult.NoResult());
-            claims.AddRange([new("application_id", app.ToString()), new("permission", "survey." + parts[1]), new("sub", "123")]);
+            claims.AddRange([new("application_id", app.ToString()), new("permission", "survey." + parts[1]), new("sub", parts.Length == 5 ? parts[4] : "123")]);
+            if (parts.Length == 5)
+            {
+                claims.Add(new("tenant_id", parts[2]));
+                claims.Add(new("organization_id", parts[3]));
+                if (parts[2] == "ambiguous") claims.Add(new("tenant_id", "second"));
+            }
         }
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
     }

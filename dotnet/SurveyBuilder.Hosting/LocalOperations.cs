@@ -9,11 +9,11 @@ using C = Survey.Core;
 
 namespace SurveyBuilder.Hosting;
 
-internal sealed class LocalOperations(IDbContextFactory<P.SurveyDbContext> factory, C.IRuleRunner runner,
-    ISurveyUserContext user, AccessGate gate) : ISurveyOperations, ISurveyDraftClient
+internal sealed partial class LocalOperations(IDbContextFactory<P.SurveyDbContext> factory, C.IRuleRunner runner,
+    ISurveyUserContext user, AccessGate gate, IServiceProvider services, IConfiguration configuration) : ISurveyOperations, ISurveyDraftClient
 {
-    private P.SurveyService Service(Guid app) => new(factory, new(app), ruleRunner: runner);
-    private P.SurveyReporting Reports(Guid app) => new(factory, new(app));
+    private P.SurveyService Service(Guid app) => new(factory, user.Scope(configuration, app), ruleRunner: runner, filePolicy: services.GetService<P.SurveyFilePolicy>());
+    private P.SurveyReporting Reports(Guid app) => new(factory, user.Scope(configuration, app));
 
     private async Task<T> Run<T>(string policy, Func<Task<T>> action, CancellationToken ct)
     {
@@ -24,6 +24,8 @@ internal sealed class LocalOperations(IDbContextFactory<P.SurveyDbContext> facto
         catch (C.RuleCompilationException) { throw new SurveyApiException(HttpStatusCode.UnprocessableEntity); }
         catch (C.RuleRunnerUnavailableException) { throw new SurveyApiException(HttpStatusCode.ServiceUnavailable); }
         catch (KeyNotFoundException) { throw new SurveyApiException(HttpStatusCode.NotFound); }
+        catch (P.SurveyFileUnavailableException) { throw new SurveyApiException(HttpStatusCode.ServiceUnavailable); }
+        catch (C.SurveyStepIncompleteException) { throw new SurveyAnswerException([new("$", "STEP_INCOMPLETE")]); }
         catch (ArgumentException) { throw new SurveyApiException(HttpStatusCode.BadRequest); }
         catch (C.SurveyConflictException) { throw new SurveyApiException(HttpStatusCode.Conflict); }
         catch (DbUpdateConcurrencyException) { throw new SurveyApiException(HttpStatusCode.Conflict); }

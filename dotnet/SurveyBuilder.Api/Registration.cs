@@ -11,6 +11,8 @@ public static class SurveyRegistration
         if (string.IsNullOrWhiteSpace(connection))
             throw new InvalidOperationException("ConnectionStrings:Survey is required.");
         services.AddDbContextFactory<SurveyDbContext>(options => options.UseSqlServer(connection));
+        if (configuration["Survey:Files:Directory"] is { Length: > 0 } directory)
+            services.AddSurveyFiles(directory, configuration.GetValue("Survey:Files:RequireScan", true));
         return services.AddSurveyApi();
     }
 

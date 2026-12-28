@@ -15,6 +15,7 @@ static void Expect(bool ok, string message)
     Console.WriteLine("PASS " + message);
 }
 
+using var attachments = new AttachmentFixture();
 await using var connection = new SqliteConnection("Data Source=:memory:");
 await connection.OpenAsync();
 Guid application;
@@ -42,6 +43,8 @@ async Task<WebApplication> Host(TestServer? api = null)
     b.Configuration["Survey:Hosting:RemoteAntiforgery"]=(api!=null).ToString();
     b.Configuration["Survey:BaseAddress"]="https://localhost/survey-service/";
     b.Configuration["Survey:RuleRunner"]="Disabled";
+    b.Configuration["Survey:Files:Directory"] = attachments.DirectoryPath;
+    b.Services.AddSingleton<ISurveyFileScanner>(attachments);
     b.Services.AddAuthentication("test").AddCookie("test", o => {
         o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode=403; return Task.CompletedTask; };
         o.Events.OnRedirectToLogin = c => { c.Response.StatusCode=401; return Task.CompletedTask; };
@@ -73,9 +76,15 @@ async Task<WebApplication> Host(TestServer? api = null)
         await ctx.SignInAsync("test",Principal(id),props);
     });
     app.MapPost("/test-create",async (ISurveyOperations operations)=>{
-        var schema=JsonSerializer.SerializeToElement(new {display="form",components=new[]{new {type="textfield",key="answer",label="Answer",input=true}}});
+        var schema=JsonSerializer.SerializeToElement(new {display="form",components=new[]{
+            new {type="textfield",key="answer",label="Answer",input=true},
+            new {type="file",key="proof",label="Proof",input=true}}});
         var draft=await operations.CreateAsync("Test",schema);
-        return await operations.PublishAsync(draft.Id,draft.Versions.Single().Id,draft.Revision);
+        var versionId = draft.Versions.Single().Id;
+        var assignments = (ISurveyAssignmentClient)operations;
+        foreach (var recipient in new[] { "101", "202" })
+            await assignments.AssignAsync(draft.Id, versionId, recipient, null, null);
+        return await operations.PublishAsync(draft.Id, versionId, draft.Revision);
     });
     app.MapGet("/test-report/{id:guid}/{v:guid}",async (Guid id,Guid v,ISurveyOperations ops)=>await ops.GetResponsesAsync(id,v));
     await app.StartAsync();
@@ -121,6 +130,10 @@ foreach(var app in new[]{local,remote})
     var submit=$"{url}/versions/{version}";
     Expect(survey.ApplicationId==application,"server-owned application");
     Expect((await admin.GetAsync("survey-builder")).IsSuccessStatusCode,"MVC index");
+    using (var unassigned = await Login(app, "203"))
+        Expect((await unassigned.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "reject unassigned respondent");
+    using (var grants = await admin.GetAsync($"survey-builder/{survey.Id}/versions/{version}/assignments"))
+        Expect(grants.IsSuccessStatusCode && (await grants.Content.ReadAsStringAsync()).Contains("101"), "scoped recipients in MVC");
     foreach(var subject in new[]{"missing","duplicate","foreign","denied"})
     {
         using var denied=await Login(app,subject);
@@ -131,17 +144,24 @@ foreach(var app in new[]{local,remote})
         using var http=await Login(app,user);
         http.DefaultRequestHeaders.Add("X-User-Id","spoof");
         Expect((await http.GetAsync(url)).IsSuccessStatusCode,"read "+user);
-        var body=new {answers=new {answer=user},userId="spoof"};
-        Expect((await http.PostAsJsonAsync(submit,body)).StatusCode==HttpStatusCode.BadRequest,"missing CSRF");
+        Expect((await http.PostAsJsonAsync(submit,new {answers=new {answer=user}})).StatusCode==HttpStatusCode.BadRequest,"missing CSRF");
         using var csrf=await http.GetAsync("survey-response/csrf");
         var token=(await csrf.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         var session=http.DefaultRequestHeaders.GetValues("Cookie").Single();
         http.DefaultRequestHeaders.Remove("Cookie");
         http.DefaultRequestHeaders.Add("Cookie",session+"; "+csrf.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        var proof = await attachments.VerifyAsync(http, survey.Id, version);
+        var body = new { answers = new { answer = user, proof }, userId = "spoof" };
         http.DefaultRequestHeaders.Add("RequestVerificationToken",token);
         using var result=await http.PostAsJsonAsync(submit,body);
         result.EnsureSuccessStatusCode();
         Expect((await http.PostAsJsonAsync(submit,body)).IsSuccessStatusCode,"retry "+user);
+        var mine = await http.GetFromJsonAsync<SurveyBuilder.Client.SurveyResponse>(submit + "/mine");
+        using var blocked = await http.DeleteAsync($"{submit}/files/{proof}");
+        Expect(blocked.StatusCode == HttpStatusCode.Conflict, "bound file retained " + user);
+        Expect(mine?.SubjectId == user && mine.Answers.GetProperty("answer").GetString() == user, "my response "+user);
+        var catalog = await http.GetFromJsonAsync<SurveyListItem[]>("survey-response/available");
+        Expect(catalog!.Any(i => i.Id == survey.Id), "assigned list "+user);
     }
     var page=await admin.GetFromJsonAsync<SurveyBuilder.Client.ResponsePage>($"test-report/{survey.Id}/{version}");
     Expect(page!.Total==2 && page.Items.Select(i=>i.SubjectId).Order().SequenceEqual(new[]{"101","202"}),"independent subjects");

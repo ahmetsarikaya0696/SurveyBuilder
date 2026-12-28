@@ -5,7 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace SurveyBuilder.Client;
 
 /// <summary>Same-origin browser transport: cookies and antiforgery only; no central token provider or secret.</summary>
-public sealed class SurveyBffClient(HttpClient http) : ISurveyDraftClient
+public sealed partial class SurveyBffClient(HttpClient http) : ISurveyDraftClient
 {
     private readonly string prefix = "survey-response";
 

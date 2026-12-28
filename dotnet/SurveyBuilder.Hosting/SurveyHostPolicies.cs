@@ -10,9 +10,9 @@ internal sealed class SurveyHostPolicies(SurveyHostingOptions options) : IContro
     public void Apply(ControllerModel controller)
     {
         var type = controller.ControllerType.AsType();
-        var name = type == typeof(SurveyBuilderController) ? options.Management :
+        var name = typeof(SurveyBuilder.Client.ISurveyManagementController).IsAssignableFrom(type) || type == typeof(SurveyBuilderController) || type == typeof(SurveyAssignmentsController) ? options.Management :
             type == typeof(SurveyRulesController) ? options.Rules :
-            type == typeof(SurveyResponseController) ? options.Respondent :
+            type == typeof(SurveyResponseController) || type == typeof(SurveyFileController) ? options.Respondent :
             type == typeof(SurveyPlatformController) ? options.Platform : null;
         if (name == null) return;
         foreach (var selector in controller.Selectors)
