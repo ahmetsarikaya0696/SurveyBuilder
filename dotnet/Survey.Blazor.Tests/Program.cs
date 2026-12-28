@@ -115,6 +115,7 @@ using (var resumeContext = new TestContext())
 if (context.JSInterop.Invocations.Count != 0) throw new Exception("Native renderer invoked JavaScript.");
 Console.WriteLine("PASS native renderer never invokes JavaScript");
 RuleEditorChecks.Run();
+RunnerChecks.Run();
 static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}."); }
 sealed class TokenProvider : ISurveyAccessTokenProvider { public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken) => ValueTask.FromResult("test-token"); }
 sealed class TestTransport : HttpMessageHandler

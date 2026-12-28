@@ -1,0 +1,17 @@
+.sb-form {
+    color:var(--sb-text,inherit);
+    background:var(--sb-surface,transparent);
+    overflow-wrap:anywhere;
+}
+.sb-form > fieldset { margin:0; padding:0; border:0; min-width:0; }
+.sb-form progress { width:100%; accent-color:var(--sb-accent,Highlight); }
+.sb-form > fieldset > button {
+    font:inherit;
+    padding:.45rem .9rem;
+    margin:.4rem .5rem .4rem 0;
+    cursor:pointer;
+    border:1px solid var(--sb-border,color-mix(in srgb,currentColor 24%,transparent));
+    border-radius:.4rem;
+}
+.sb-form > fieldset > button:disabled { cursor:default; }
+.sb-form [role=alert] { border-inline-start:.25rem solid var(--sb-error,Crimson); padding-inline-start:1.75rem; }

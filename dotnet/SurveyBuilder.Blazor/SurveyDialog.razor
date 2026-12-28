@@ -1,0 +1,50 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using SurveyBuilder.Client
+@inject Microsoft.Extensions.Options.IOptions<SurveyUiOptions> Settings
+
+@if (Visible && !closed)
+{
+    <dialog open class="sb-dialog" aria-label="@Label" @onkeydown="HandleKey">
+        <button type="button" autofocus class="@((Theme ?? Settings.Value).Classes.SecondaryButton)" @onclick="CancelAsync">Kapat</button>
+        <SurveyForm SurveyId="SurveyId" Theme="Theme" QuestionsPerStep="QuestionsPerStep"
+                    SaveProgress="true" ReviewBeforeSubmit="true" ShowCompletedResponse="true" OnCompleted="CompleteAsync" />
+    </dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid SurveyId { get; set; }
+    [Parameter] public bool Visible { get; set; } = true;
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Anket";
+    [Parameter] public SurveyUiOptions? Theme { get; set; }
+    [Parameter] public int QuestionsPerStep { get; set; }
+    [Parameter] public EventCallback<SurveyReceipt> OnCompleted { get; set; }
+    [Parameter] public EventCallback OnCancelled { get; set; }
+    private bool closed;
+    private Guid? currentId;
+
+    protected override void OnParametersSet()
+    {
+        if (!Visible || currentId != SurveyId) closed = false;
+        currentId = SurveyId;
+    }
+
+    private Task HandleKey(KeyboardEventArgs args) => args.Key == "Escape" ? CancelAsync() : Task.CompletedTask;
+
+    private async Task CancelAsync()
+    {
+        if (closed) return;
+        closed = true;
+        await VisibleChanged.InvokeAsync(false);
+        await OnCancelled.InvokeAsync();
+    }
+
+    private async Task CompleteAsync(SurveyReceipt receipt)
+    {
+        if (closed) return;
+        closed = true;
+        await VisibleChanged.InvokeAsync(false);
+        await OnCompleted.InvokeAsync(receipt);
+    }
+}

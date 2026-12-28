@@ -9,6 +9,10 @@ public sealed class SurveyUiOptions
     public SurveyThemeMode ThemeMode { get; set; }
     /// <summary>Application-relative Razor layout path.</summary>
     public string? Layout { get; set; }
+    /// <summary>Alias for Layout when configuring host layouts by path.</summary>
+    public string? LayoutPath { get => Layout; set => Layout = value; }
+    /// <summary>Allow the separate, developer-only C# editor. Declarative rules are always available.</summary>
+    public bool EnableDeveloperEditor { get; set; }
     /// <summary>Override the selected theme's stylesheet preference.</summary>
     public bool? UseDefaultStyles { get; set; }
     /// <summary>Disable when the host already starts Blazor Server.</summary>

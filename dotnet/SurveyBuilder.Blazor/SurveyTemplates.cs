@@ -7,3 +7,5 @@ public sealed record SurveyFieldContext(string Id, string Path, string Label, bo
     Func<string,bool> Selected, Func<string,bool,Task> SetChoice);
 
 public sealed record SurveyStepContext(int Number, int Total, Action Previous, Func<Task> Next);
+
+public enum SurveyRunnerMode { Page, Dialog }

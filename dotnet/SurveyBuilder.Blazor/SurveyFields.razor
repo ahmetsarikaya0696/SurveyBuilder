@@ -15,9 +15,16 @@
     }
     else if (Answers.Visible(field))
     {
-        var required = field.TryGetProperty("validate", out var rules) && rules.TryGetProperty("required", out var req) && req.GetBoolean();
+        field.TryGetProperty("validate", out var rules);
+        var required = Answers.Required(field);
         <div class="survey-question @(Form?.Ui.DefaultStylesEnabled != false ? "sb-default" : null)" @key="path">
-        @if (Form?.Template(type) is { } template)
+        @if (type == "file" && Form is not null)
+        {
+            <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
+            <SurveyFileField Id="@id" Spec="@Form.FileSpec(path)" Required="required" Uploaded="@(Answers.Text(path) != "")"
+                             OnUpload="file => Form.UploadAsync(path, file)" OnClear="() => TextChanged(path, string.Empty)" />
+        }
+        else if (Form?.Template(type) is { } template)
         {
             @template(new(id, path, label ?? "", required, field, type == "selectboxes" ? "" : Answers.Text(path),
                 value => TextChanged(path, value), value => Answers.Selected(path, value),
@@ -60,7 +67,14 @@
         {
             var max = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("maxLength", out var limit) ? limit.GetInt32() : 10000;
             <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
-            @if (type == "textarea")
+            @if (type is "number" or "date")
+            {
+                var min = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("min", out var lower) ? lower.GetString() : null;
+                var upper = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("max", out var bound) ? bound.GetString() : null;
+                <input class="@Css.Input" id="@id" type="@type" min="@min" max="@upper" step="@(type == "number" ? "any" : null)"
+                       aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @onchange="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+            }
+            else if (type == "textarea")
             {
                 <textarea class="@Css.Input" id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
             }

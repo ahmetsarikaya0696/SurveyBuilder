@@ -1,0 +1,61 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components
+@using SurveyBuilder.Client
+
+@foreach (var page in Answers.Pages(200))
+{
+    if (page.Title.Length > 0) { <h4>@(page.Title)</h4> }
+    var fields = Schema.GetProperty("components").EnumerateArray().Where(Answers.Visible).Skip(page.Skip).Take(page.Take);
+    <dl class="sb-summary">
+        @foreach (var (field, path, label) in Questions(fields, "", ""))
+        {
+            var type = field.GetProperty("type").GetString();
+            <dt>@label</dt>
+            <dd>
+                @if (type == "file" && Guid.TryParse(Answers.Text(path), out var fileId))
+                {
+                    @if (Browser is not null)
+                    {
+                        <a href="@Browser.GetFilePath(SurveyId, VersionId, fileId)" download>Belgeyi indir</a>
+                    }
+                    else { <span>Belge eklendi</span> }
+                }
+                else
+                {
+                    var text = type is "radio" or "selectboxes"
+                        ? string.Join(", ", field.GetProperty("values").EnumerateArray().Where(c =>
+                        {
+                            var value = c.GetProperty("value").GetString()!;
+                            return type == "radio" ? Answers.Text(path) == value : Answers.Selected(path, value);
+                        }).Select(c => c.GetProperty("label").GetString()))
+                        : Answers.Text(path);
+                    @(string.IsNullOrEmpty(text) ? "Yanıt verilmedi" : text)
+                }
+            </dd>
+        }
+    </dl>
+}
+
+@code {
+    [Parameter, EditorRequired] public JsonElement Schema { get; set; }
+    [Parameter, EditorRequired] public SurveyAnswers Answers { get; set; } = default!;
+    [Parameter] public SurveyBffClient? Browser { get; set; }
+    [Parameter] public Guid SurveyId { get; set; }
+    [Parameter] public Guid VersionId { get; set; }
+
+    private IEnumerable<(JsonElement Field, string Path, string Label)> Questions(
+        IEnumerable<JsonElement> fields, string prefix, string group)
+    {
+        foreach (var field in fields)
+        {
+            var path = prefix + field.GetProperty("key").GetString();
+            var label = group + field.GetProperty("label").GetString();
+            if (field.GetProperty("type").GetString() == "container")
+            {
+                var children = field.GetProperty("components").EnumerateArray().Where(Answers.Visible);
+                foreach (var child in Questions(children, path + ".", label + " / ")) yield return child;
+            }
+            else yield return (field, path, label);
+        }
+    }
+}
