@@ -32,6 +32,10 @@ builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions
 var fixture = Environment.GetEnvironmentVariable("SURVEY_TEST_RULE_CONTAINER") == "1" ? null : new FixtureRuleRunner();
 if (fixture is not null) builder.Services.AddSingleton<Survey.Core.IRuleRunner>(fixture);
 builder.Configuration["Survey:AllowUnassigned"] = "true";
+var trusted = new TrustedRule();
+var unrelated = new TrustedRule();
+builder.Services.AddSingleton<Survey.Core.ISurveyRuleExtension>(unrelated);
+builder.Services.AddSingleton<Survey.Core.ISurveyRuleExtension>(trusted);
 builder.Services.AddSurveyApi();
 var attachmentDirectory = Directory.CreateTempSubdirectory("survey-http-files-");
 builder.Services.AddSurveyFiles(attachmentDirectory.FullName, requireScan: false);
@@ -274,6 +278,31 @@ try
         await Failure(HttpStatusCode.NotFound, () => client.GetMyResponseAsync(id, version));
         token.Value = "X.respond.ambiguous.abc.alice";
         await Failure(HttpStatusCode.Forbidden, () => client.GetAvailableSurveysAsync());
+    });
+    await Run("server extensions match the exact target, fail closed and skip receipt retries", async () =>
+    {
+        token.Value = "X.manage";
+        var created = await client.CreateAsync("Özel doğrulama", Schema());
+        var id = created.Id;
+        var version = created.Versions[0].Id;
+        await client.PublishAsync(id, version, created.Revision);
+        token.Value = "X.respond";
+        trusted.Target = new(x.Id, null, id, version);
+        unrelated.Target = trusted.Target with { ApplicationId = y.Id };
+        try
+        {
+            await client.SubmitAsync(id, version, Answers("Reject"));
+            throw new Exception("Expected a validation issue.");
+        }
+        catch (SurveyAnswerException ex) { Equal("service.comment", ex.Issues.Single().Field); }
+        unrelated.Target = trusted.Target with { TenantId = "North" };
+        await Failure(HttpStatusCode.ServiceUnavailable, () => client.SubmitAsync(id, version, Answers("Broken")));
+        unrelated.Target = trusted.Target with { VersionId = Guid.NewGuid() };
+        var first = await client.SubmitAsync(id, version, Answers());
+        var retry = await client.SubmitAsync(id, version, Answers());
+        Equal(first.Id, retry.Id);
+        Equal(3, trusted.Calls);
+        Equal(0, unrelated.Calls);
     });
     await Run("health distinguishes migrated SQL readiness from missing schema without leaking details", async () =>
     {

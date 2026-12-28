@@ -12,7 +12,11 @@ namespace SurveyBuilder.Hosting;
 internal sealed partial class LocalOperations(IDbContextFactory<P.SurveyDbContext> factory, C.IRuleRunner runner,
     ISurveyUserContext user, AccessGate gate, IServiceProvider services, IConfiguration configuration) : ISurveyOperations, ISurveyDraftClient
 {
-    private P.SurveyService Service(Guid app) => new(factory, user.Scope(configuration, app), ruleRunner: runner, filePolicy: services.GetService<P.SurveyFilePolicy>());
+    private P.SurveyService Service(Guid app) =>
+        new(factory, user.Scope(configuration, app), ruleRunner: runner, filePolicy: services.GetService<P.SurveyFilePolicy>())
+        {
+            ResolveRuleExtensions = () => services.GetServices<C.ISurveyRuleExtension>()
+        };
     private P.SurveyReporting Reports(Guid app) => new(factory, user.Scope(configuration, app));
 
     private async Task<T> Run<T>(string policy, Func<Task<T>> action, CancellationToken ct)

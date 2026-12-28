@@ -112,6 +112,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         if (existing is not null) return RetryReceipt(existing, answers);
         if (version.Status != SurveyVersionStatus.Published)
             throw new SurveyConflictException("The survey version is not accepting responses.");
+        await ValidateExtensionsAsync(surveyId, versionId, answers, cancellationToken);
         if (version.HasRules)
         {
             if (version.RuleAssembly is not { Length: > 0 }) throw new RuleRunnerUnavailableException();

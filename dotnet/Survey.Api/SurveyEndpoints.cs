@@ -141,7 +141,10 @@ public static partial class SurveyEndpoints
 
     private static SurveyService Service(HttpContext context, IDbContextFactory<SurveyDbContext> factory) =>
         new(factory, Scope(context), ruleRunner: context.RequestServices.GetRequiredService<IRuleRunner>(),
-            filePolicy: context.RequestServices.GetService<SurveyFilePolicy>());
+            filePolicy: context.RequestServices.GetService<SurveyFilePolicy>())
+        {
+            ResolveRuleExtensions = () => context.RequestServices.GetServices<ISurveyRuleExtension>()
+        };
 
     private static ISurveyUserContext Current(HttpContext http) =>
         http.RequestServices.GetRequiredService<ISurveyUserContext>();
