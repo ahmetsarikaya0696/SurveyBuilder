@@ -8,6 +8,28 @@ public sealed record ApplicationScope
 {
     /// <summary>Registered application identity.</summary>
     public Guid ApplicationId { get; }
+    /// <summary>Exact tenant boundary. Null only matches unpartitioned surveys.</summary>
+    public string? TenantId { get; }
+    /// <summary>Current verified organization. Never parsed as a 32-bit key.</summary>
+    public string? OrganizationId { get; }
+    /// <summary>Subject resolved by the host. Used for assignments and audit.</summary>
+    public string? UserId { get; }
+    /// <summary>Compatibility for unpartitioned versions that have never had any assignments.</summary>
+    public bool AllowUnassigned { get; init; }
+
+    /// <summary>Reject ambiguous identifiers rather than normalizing them into another identity.</summary>
+    public static bool ValidId(string? value) =>
+        value is { Length: > 0 and <= 200 } && value == value.Trim() && !value.Any(char.IsControl);
+
+    /// <summary>Scope a request using only trusted, server-resolved identity fields.</summary>
+    public ApplicationScope(Guid applicationId, string? tenantId, string? organizationId, string? userId)
+        : this(applicationId)
+    {
+        if (new[] { tenantId, organizationId, userId }.Any(x => x != null && !ValidId(x)))
+            throw new ArgumentException("Invalid survey identity.");
+        (TenantId, OrganizationId, UserId) = (tenantId, organizationId, userId);
+    }
+
     /// <summary>Constructs a nonempty scope after the host has verified its identity.</summary>
     public ApplicationScope(Guid applicationId)
     {

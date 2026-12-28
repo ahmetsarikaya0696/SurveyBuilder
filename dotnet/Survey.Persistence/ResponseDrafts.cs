@@ -18,12 +18,12 @@ public sealed partial class SurveyService
     {
         RequireSubject(subject);
         await using var db = await factory.CreateDbContextAsync(ct);
-        var result = await ScopedSurvey(db, id).SelectMany(s => s.Versions).Where(v => v.Id == versionId)
+        var result = await AccessibleVersions(db, subject).Where(v => v.SurveyId == id && v.Id == versionId)
             .Select(v => new
             {
                 v.Status,
-                Receipt = db.Responses.Where(r => r.VersionId == v.Id && r.SubjectId == subject).Select(r => (Guid?)r.Id).FirstOrDefault(),
-                Draft = db.Drafts.FirstOrDefault(d => d.VersionId == v.Id && d.SubjectId == subject)
+                Receipt = db.Responses.Where(r => r.VersionId == v.Id && r.SubjectId == subject && r.OrganizationId == scope.OrganizationId).Select(r => (Guid?)r.Id).FirstOrDefault(),
+                Draft = db.Drafts.FirstOrDefault(d => d.VersionId == v.Id && d.SubjectId == subject && d.OrganizationId == scope.OrganizationId)
             }).SingleOrDefaultAsync(ct) ?? throw new KeyNotFoundException();
         if (result.Receipt is Guid receipt) return new(versionId, null, null, Parse("{}"), receipt);
         if (result.Status != SurveyVersionStatus.Published) throw new SurveyConflictException("Survey is closed.");
@@ -40,16 +40,18 @@ public sealed partial class SurveyService
         ArgumentNullException.ThrowIfNull(step);
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var version = await ScopedSurvey(db, id).SelectMany(s => s.Versions).Where(v => v.Id == versionId)
+        var version = await AccessibleVersions(db, subject).Where(v => v.SurveyId == id && v.Id == versionId)
             .Select(v => new { v.Status, v.SchemaJson }).SingleOrDefaultAsync(ct) ?? throw new KeyNotFoundException();
         if (version.Status != SurveyVersionStatus.Published ||
             await db.Responses.AnyAsync(r => r.VersionId == versionId && r.SubjectId == subject, ct))
             throw new SurveyConflictException("Survey is closed or already submitted.");
         var row = await CurrentDraft(db, versionId, subject, step.Revision, ct);
-        var key = SurveyContract.ValidateStep(Parse(version.SchemaJson), step);
+        var schema = Parse(version.SchemaJson);
+        var key = SurveyContract.ValidateStep(schema, step, row?.NextKey, row == null ? null : Parse(row.AnswersJson), ct);
+        await BindFilesAsync(db, versionId, subject, schema, step.Answers, ct);
         if (row is null)
         {
-            row = new() { VersionId = versionId, SubjectId = subject };
+            row = new() { VersionId = versionId, SubjectId = subject, OrganizationId = scope.OrganizationId };
             db.Drafts.Add(row);
         }
         row.Revision = Guid.NewGuid();
@@ -84,9 +86,10 @@ public sealed partial class SurveyService
         }
     }
 
-    private static async Task<ResponseDraftRow?> CurrentDraft(SurveyDbContext db, Guid versionId, string subject, Guid? expected, CancellationToken ct)
+    private async Task<ResponseDraftRow?> CurrentDraft(SurveyDbContext db, Guid versionId, string subject, Guid? expected, CancellationToken ct)
     {
         var row = await db.Drafts.SingleOrDefaultAsync(d => d.VersionId == versionId && d.SubjectId == subject, ct);
+        if (row != null && row.OrganizationId != scope.OrganizationId) throw new KeyNotFoundException();
         if (row?.Revision != expected) throw new SurveyConflictException("Draft changed. Reload before continuing.");
         return row;
     }

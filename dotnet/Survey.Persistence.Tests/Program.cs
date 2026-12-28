@@ -9,6 +9,33 @@ using Survey.Core;
 using Survey.Persistence;
 
 var count = 0;
+await Run("expired grants can be renewed atomically without reopening unassigned access", async () =>
+{
+    await using var fixture = await Fixture.Create();
+    var app = fixture.Scope.ApplicationId;
+    var time = new TestClock();
+    var manager = new SurveyService(fixture.Factory, new(app, null, null, "admin"), time);
+    var user = new SurveyService(fixture.Factory, new(app, null, null, "reader"), time);
+    var legacy = new SurveyService(fixture.Factory, new(app, null, null, "reader") { AllowUnassigned = true }, time);
+    var survey = await manager.CreateAsync("Renewal", Schema());
+    var id = survey.Id;
+    var v = survey.Versions[0].Id;
+    await manager.PublishAsync(id, survey.Revision, v);
+    Equal(0, (await user.GetAvailableSurveysAsync()).Count);
+    Equal(1, (await legacy.GetAvailableSurveysAsync()).Count);
+    var first = await manager.AssignAsync(id, v, "reader", null, time.GetUtcNow().AddHours(1));
+    Equal(v, (await user.GetPublishedAsync(id)).Id);
+    await Throws<SurveyConflictException>(() => manager.AssignAsync(id, v, "reader", null, null));
+    time.Now = time.Now.AddHours(1);
+    await Throws<KeyNotFoundException>(() => legacy.GetPublishedAsync(id));
+    var second = await manager.AssignAsync(id, v, "reader", null, null);
+    Equal(false, first.Id == second.Id);
+    Equal(second.Id, (await manager.ListAssignmentsAsync(id, v)).Single().Id);
+    Equal(v, (await user.GetPublishedAsync(id)).Id);
+    await manager.RevokeAsync(id, v, second.Id);
+    await Throws<KeyNotFoundException>(() => legacy.GetPublishedAsync(id));
+});
+await Run("attachment lifecycle and isolation", SurveyFileChecks.RunAsync);
 await Run("respondent progress, revision conflicts, ownership and atomic completion", async () =>
 {
     await using var fixture = await Fixture.Create();
@@ -173,7 +200,7 @@ await Run("X cannot read, mutate, list or submit Y surveys", async () =>
 {
     await using var fixture = await Fixture.Create();
     var y = await new ApplicationRegistry(fixture.Factory).RegisterAsync("Y", "Y Application");
-    var serviceY = new SurveyService(fixture.Factory, new(y.Id));
+    var serviceY = new SurveyService(fixture.Factory, new(y.Id) { AllowUnassigned = true });
     var survey = await serviceY.CreateAsync("Only Y", Schema());
     var version = survey.Versions[0].Id;
     await serviceY.PublishAsync(survey.Id, survey.Revision, version);
@@ -297,6 +324,11 @@ static JsonElement Answers(string comment = "Good") => JsonSerializer.SerializeT
 static void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}."); }
 static async Task Throws<T>(Func<Task> action) where T : Exception { try { await action(); } catch (T) { return; } throw new Exception($"Expected {typeof(T).Name}."); }
 
+sealed class TestClock : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+    public override DateTimeOffset GetUtcNow() => Now;
+}
 sealed class ContextFactory(DbContextOptions<SurveyDbContext> options) : IDbContextFactory<SurveyDbContext>
 {
     public SurveyDbContext CreateDbContext() => new(options);
@@ -321,7 +353,7 @@ sealed class Fixture(string connectionString, bool sqlServer) : IAsyncDisposable
         await using var db = fixture.Factory.CreateDbContext();
         if (!string.IsNullOrWhiteSpace(sql)) await db.Database.MigrateAsync(); else await db.Database.EnsureCreatedAsync();
         var application = await new ApplicationRegistry(fixture.Factory).RegisterAsync("X", "X Application");
-        fixture.Scope = new(application.Id);
+        fixture.Scope = new(application.Id) { AllowUnassigned = true };
         return fixture;
     }
     public async ValueTask DisposeAsync() { await using var db = Factory.CreateDbContext(); await db.Database.EnsureDeletedAsync(); }

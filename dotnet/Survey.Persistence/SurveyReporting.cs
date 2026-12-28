@@ -5,7 +5,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Survey.Persistence;
 
 /// <summary>A response visible only through an application-authorized management query.</summary>
-public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers);
+public sealed record SurveyResponse(Guid Id, string SubjectId, DateTimeOffset SubmittedAt, JsonElement Answers)
+{
+    /// <summary>Original immutable version, supplied only by the respondent read endpoint.</summary>
+    public JsonElement? Schema { get; init; }
+    /// <summary>Original title, including after closure.</summary>
+    public string? Title { get; init; }
+}
 /// <summary>Bounded page of responses; Total is a count, not an inferred completion rate.</summary>
 public sealed record ResponsePage(long Total, IReadOnlyList<SurveyResponse> Items);
 /// <summary>Per-question observed counts; choice values retain their version-specific identities.</summary>
@@ -84,7 +90,7 @@ public sealed class SurveyReporting(IDbContextFactory<SurveyDbContext> factory, 
 
     private IQueryable<VersionRow> Version(SurveyDbContext db, Guid surveyId, Guid versionId) =>
         db.Versions.Where(v => v.Id == versionId && v.SurveyId == surveyId &&
-            db.Surveys.Any(s => s.Id == surveyId && s.ApplicationId == scope.ApplicationId &&
+            db.Surveys.Any(s => s.Id == surveyId && s.ApplicationId == scope.ApplicationId && s.TenantId == scope.TenantId &&
                 db.Applications.Any(a => a.Id == s.ApplicationId && a.IsEnabled)));
 
     private static IEnumerable<(string Path, JsonElement Field)> Fields(JsonElement components, string prefix)

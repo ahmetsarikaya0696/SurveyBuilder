@@ -14,18 +14,22 @@ public sealed record ResponseReceipt(Guid Id, Guid VersionId, DateTimeOffset Sub
 
 /// <summary>
 /// Application commands using EF Core directly. Each command owns a fresh context and one atomic save.
-/// Authentication and survey access checks belong to the host; subjectId must come from its trusted identity.
+/// The host authenticates the actor and checks permissions. The service enforces scope, grants and ownership.
 /// </summary>
-public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> factory, ApplicationScope scope, TimeProvider? clock = null, IRuleRunner? ruleRunner = null)
+public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> factory, ApplicationScope scope, TimeProvider? clock = null, IRuleRunner? ruleRunner = null, SurveyFilePolicy? filePolicy = null)
 {
+    /// <summary>Preserve the original constructor for callers compiled against earlier releases.</summary>
+    public SurveyService(IDbContextFactory<SurveyDbContext> factory, ApplicationScope scope, TimeProvider? clock, IRuleRunner? ruleRunner)
+        : this(factory, scope, clock, ruleRunner, null) { }
+
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 
     /// <summary>Creates a draft using the supported server schema contract.</summary>
     public async Task<StoredSurvey> CreateAsync(string title, JsonElement schema, CancellationToken cancellationToken = default)
     {
-        SurveyContract.ValidateSchema(schema);
+        SurveyContract.ValidateSchema(schema, cancellationToken);
         var aggregate = new SurveyDefinition(title, schema);
-        var row = new SurveyRow { Id = aggregate.Id, ApplicationId = scope.ApplicationId, Revision = Guid.NewGuid() };
+        var row = new SurveyRow { Id = aggregate.Id, ApplicationId = scope.ApplicationId, TenantId = scope.TenantId, Revision = Guid.NewGuid() };
         Apply(row, aggregate);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await RequireApplication(db, cancellationToken);
@@ -51,13 +55,13 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         JsonElement schema, CancellationToken cancellationToken = default) =>
         Mutate(id, expectedRevision, survey =>
         {
-            SurveyContract.ValidateSchema(schema);
+            SurveyContract.ValidateSchema(schema, cancellationToken);
             survey.EditDraft(versionId, title, schema);
         }, cancellationToken);
 
     /// <summary>Publishes and closes the previous version within one database transaction.</summary>
     public Task<StoredSurvey> PublishAsync(Guid id, Guid expectedRevision, Guid versionId, CancellationToken cancellationToken = default) =>
-        Mutate(id, expectedRevision, survey => survey.Publish(versionId, SurveyContract.ValidateSchema, clock), cancellationToken, async row =>
+        Mutate(id, expectedRevision, survey => survey.Publish(versionId, schema => SurveyContract.ValidateSchema(schema, cancellationToken), clock), cancellationToken, async row =>
         {
             var version = FindVersion(row, versionId);
             if (version.RuleSource is null) return;
@@ -95,13 +99,13 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         if (subjectId != subjectId.Trim()) throw new ArgumentException("Subject cannot have surrounding whitespace.", nameof(subjectId));
         if (subjectId.Length > 200) throw new ArgumentException("Subject exceeds 200 characters.", nameof(subjectId));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var target = ScopedSurvey(db, surveyId).SelectMany(s => s.Versions).Where(v => v.Id == versionId);
+        var target = AccessibleVersions(db, subjectId).Where(v => v.SurveyId == surveyId && v.Id == versionId);
         var version = await target.Select(v => new
         {
             v.Status, v.SchemaJson, HasRules = v.RuleSource != null, v.RuleAssembly
         }).SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("Survey version was not found.");
         var schema = Parse(version.SchemaJson);
-        SurveyContract.ValidateAnswers(schema, answers);
+        SurveyContract.ValidateAnswers(schema, answers, cancellationToken);
         var previous = db.Responses.AsNoTracking()
             .Where(r => r.VersionId == versionId && r.SubjectId == subjectId);
         var existing = await previous.SingleOrDefaultAsync(cancellationToken);
@@ -117,7 +121,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         }
         var response = new ResponseRow
         {
-            Id = Guid.NewGuid(), VersionId = versionId, SubjectId = subjectId,
+            Id = Guid.NewGuid(), VersionId = versionId, SubjectId = subjectId, OrganizationId = scope.OrganizationId,
             AnswersJson = answers.GetRawText(), SubmittedAt = clock.GetUtcNow()
         };
         // Kurallar çalışırken kilit tutma. Kısa işlem boyunca sürümün ve uygulamanın
@@ -125,11 +129,15 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await RequireRespondentAsync(db, surveyId, versionId, subjectId, cancellationToken);
             if (!await target.AnyAsync(v => v.Status == SurveyVersionStatus.Published, cancellationToken))
                 throw new DbUpdateConcurrencyException("Survey closed during submission.");
             var winner = await previous.SingleOrDefaultAsync(cancellationToken);
             if (winner != null) return RetryReceipt(winner, answers);
             var draft = await CurrentDraft(db, versionId, subjectId, revision, cancellationToken);
+            if (schema.TryGetProperty("steps", out _))
+                SurveyContract.ValidateSubmission(schema, answers, draft?.NextKey, draft == null ? null : Parse(draft.AnswersJson), cancellationToken);
+            await BindFilesAsync(db, versionId, subjectId, schema, answers, cancellationToken);
             if (draft != null) db.Drafts.Remove(draft);
             db.Responses.Add(response);
             await db.SaveChangesAsync(cancellationToken);
@@ -146,8 +154,9 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         }
     }
 
-    private static ResponseReceipt RetryReceipt(ResponseRow existing, JsonElement answers)
+    private ResponseReceipt RetryReceipt(ResponseRow existing, JsonElement answers)
     {
+        if (existing.OrganizationId != scope.OrganizationId) throw new KeyNotFoundException();
         if (!JsonNode.DeepEquals(JsonNode.Parse(existing.AnswersJson), JsonNode.Parse(answers.GetRawText())))
             throw new SurveyConflictException("This subject already submitted different answers.");
         return Receipt(existing);
@@ -168,7 +177,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
     }
 
     private IQueryable<SurveyRow> ScopedSurvey(SurveyDbContext db, Guid id) =>
-        db.Surveys.Where(s => s.Id == id && s.ApplicationId == scope.ApplicationId &&
+        db.Surveys.Where(s => s.Id == id && s.ApplicationId == scope.ApplicationId && s.TenantId == scope.TenantId &&
             db.Applications.Any(a => a.Id == s.ApplicationId && a.IsEnabled));
 
     private async Task<SurveyRow> Load(SurveyDbContext db, Guid id, CancellationToken ct, Guid? versionId = null)
@@ -192,7 +201,7 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
         if (skip < 0 || take is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(take), "Use skip >= 0 and take between 1 and 100.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await RequireApplication(db, cancellationToken);
-        return await db.Surveys.AsNoTracking().Where(s => s.ApplicationId == scope.ApplicationId)
+        return await db.Surveys.AsNoTracking().Where(s => s.ApplicationId == scope.ApplicationId && s.TenantId == scope.TenantId)
             .OrderBy(s => s.Id).Skip(skip).Take(take)
             .Select(s => new SurveySummary(s.Id, s.Versions.OrderByDescending(v => v.Number).Select(v => v.Title).First()))
             .ToListAsync(cancellationToken);
@@ -202,8 +211,8 @@ public sealed partial class SurveyService(IDbContextFactory<SurveyDbContext> fac
     public async Task<SurveyVersionSnapshot> GetPublishedAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        return await ScopedSurvey(db, id).SelectMany(s => s.Versions)
-            .Where(v => v.Status == SurveyVersionStatus.Published)
+        return await AccessibleVersions(db, scope.UserId)
+            .Where(v => v.SurveyId == id && v.Status == SurveyVersionStatus.Published)
             .Select(v => new SurveyVersionSnapshot(v.Id, v.Number, v.Title, Parse(v.SchemaJson), v.Status, v.PublishedAt))
             .SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException("No published version was found.");
     }
