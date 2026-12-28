@@ -12,6 +12,7 @@ using Survey.Persistence;
 using Survey.SampleHost.Components;
 using SurveyBuilder.Client;
 using SurveyBuilder.Mvc;
+using SurveyBuilder.Excel;
 
 // Development-only fixture: one local API and two independent consuming applications.
 // No production secrets, login shortcut or SQLite configuration is included in the UI packages.
@@ -27,6 +28,7 @@ centralBuilder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme
     o.MapInboundClaims = false;
     o.TokenValidationParameters = new() { ValidateIssuer = true, ValidIssuer = "survey-sample", ValidateAudience = true, ValidAudience = "survey-api", ValidateIssuerSigningKey = true, IssuerSigningKey = signingKey, ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(5) };
 });
+centralBuilder.Configuration["Survey:AllowUnassigned"] = "true";
 centralBuilder.Services.AddSurveyApi();
 await using var central = centralBuilder.Build();
 central.UseAuthentication(); central.UseAuthorization(); central.UseMiddleware<SurveyHttpBoundary>(); central.MapSurveyApi();
@@ -60,7 +62,9 @@ WebApplication BuildConsumer(string code, Guid applicationId, Guid surveyId, int
     builder.Services.AddRazorComponents().AddInteractiveServerComponents();
     builder.Services.AddSingleton<ISurveyAccessTokenProvider>(new SampleTokenProvider(applicationId, signingKey));
     builder.Configuration["Survey:BaseAddress"] = "http://127.0.0.1:5090/";
+    builder.Configuration["Survey:Ui:EnableDeveloperEditor"] = "true";
     builder.Services.AddSurveyIntegration(builder.Configuration);
+    builder.Services.AddSurveyBuilderExcel();
     var app = builder.Build();
     var wasmRoot = Environment.GetEnvironmentVariable("WASM_SAMPLE_ROOT");
     if (!string.IsNullOrWhiteSpace(wasmRoot))

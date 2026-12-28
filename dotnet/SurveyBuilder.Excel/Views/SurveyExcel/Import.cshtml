@@ -1,0 +1,52 @@
+@model SurveyBuilder.Excel.SurveyImportPage
+@{
+    Layout = "~/Views/Shared/_SurveyShell.cshtml";
+    ViewData["Title"] = "Excel’den anket oluştur";
+    ViewData["SurveyHeading"] = ViewData["Title"];
+}
+<a href="@Url.Action("Index", "SurveyBuilder")">Anketlere dön</a>
+<p><a href="@Url.Action("Template")">Örnek şablonu indir</a> ve doldur. Mevcut bir anketin Excel çıktısını da kullanabilirsin.</p>
+<form method="post" enctype="multipart/form-data" action="@Url.Action("Preview")">
+    @Html.AntiForgeryToken()
+    <label>Excel dosyası (.xlsx, en fazla 2 MiB) <input type="file" name="workbook" accept=".xlsx" required /></label>
+    <button type="submit">Önizle</button>
+</form>
+@if (Model.Preview is { IsValid: false } invalid)
+{
+    <h2 role="alert">Dosya kaydedilemedi</h2>
+    <table>
+        <thead><tr><th>Sayfa</th><th>Satır</th><th>Sütun</th><th>Kod</th><th>Açıklama</th></tr></thead>
+        <tbody>
+        @foreach (var issue in invalid.Errors)
+        {
+            <tr><td>@issue.Sheet</td><td>@issue.Row</td><td>@issue.Column</td><td>@issue.Code</td><td>@issue.Message</td></tr>
+        }
+        </tbody>
+    </table>
+}
+@if (Model.Preview is { IsValid: true } preview)
+{
+    <h2>@preview.Title</h2>
+    @if (preview.Schema.TryGetProperty("steps", out var steps))
+    {
+        <ol>
+        @foreach (var step in steps.EnumerateArray())
+        {
+            <li>@step.GetProperty("title").GetString() (@step.GetProperty("fields").GetArrayLength() alan)</li>
+        }
+        </ol>
+    }
+    <ul>
+    @foreach (var field in preview.Schema.GetProperty("components").EnumerateArray())
+    {
+        <li>@field.GetProperty("label").GetString() · @field.GetProperty("type").GetString()</li>
+    }
+    </ul>
+    <details><summary>Alanları ve kuralları incele</summary><pre>@System.Text.Json.JsonSerializer.Serialize(preview.Schema, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre></details>
+    <p>Onayladığında yeni bir taslak oluşturulur. Atamalar, yanıtlar ve özel C# doğrulayıcıları aktarılmaz. Önizleme 15 dakika geçerlidir.</p>
+    <form method="post" action="@Url.Action("Confirm")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ticket" value="@Model.Ticket" />
+        <button type="submit">Taslak oluştur</button>
+    </form>
+}
