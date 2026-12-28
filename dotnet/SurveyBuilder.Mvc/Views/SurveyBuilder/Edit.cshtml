@@ -61,14 +61,26 @@
     </select></label>
     <label class="@Ui.Value.Classes.Label">Sabit anahtar <input class="@Ui.Value.Classes.Input" name="@(n).Key" value="@f.Key" required maxlength="100"></label>
     <label class="@Ui.Value.Classes.Label">Etiket <input class="@Ui.Value.Classes.Input" name="@(n).Label" value="@EditorText.Encode(f.Label)" required maxlength="@EditorText.MaxLength(2000)"></label>
+    @if (f.Type != "container" || f.Help != null)
+    {
+        <label class="@Ui.Value.Classes.Label">Soru açıklaması (isteğe bağlı) <input class="@Ui.Value.Classes.Input" name="@(n).Help" value="@EditorText.Encode(f.Help)" maxlength="@EditorText.MaxLength(2000)"></label>
+    }
     <label class="@Ui.Value.Classes.Label">Üst grup yolu (ana seviye için boş) <input class="@Ui.Value.Classes.Input" name="@(n).Parent" value="@f.Parent"></label>
     </div>
     <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="checkbox" name="@(n).Required" value="true" checked="@f.Required"> Zorunlu</label>
     <input type="hidden" name="@(n).Required" value="false">
     <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="checkbox" name="@(n).HideLabel" value="true" checked="@f.HideLabel"> Etiketi yalnızca ekran okuyuculara göster</label>
     <input type="hidden" name="@(n).HideLabel" value="false">
-    <details open="@(f.Type is "radio" or "selectboxes")"><summary>Seçenekler</summary>
+    <details open="@(f.Type is "radio" or "selectboxes" || f.HasSelectionRules)"><summary>Seçenekler</summary>
     <label class="@Ui.Value.Classes.Label">Her satıra değer|Etiket <textarea class="@Ui.Value.Classes.Input" name="@(n).Choices" rows="3">@f.Choices</textarea></label>
+    <details open="@f.HasSelectionRules"><summary>Çoklu seçim kuralları</summary>
+    <p>İsteğe bağlı sorular boş bırakılabilir. Örneğin <code>yok|Hiçbiri</code> için aşağıya <code>yok</code> yazın. Bu seçenek tek başına geçerlidir ve alt sınırdan muaftır.</p>
+    <div class="sb-row">
+    <label class="@Ui.Value.Classes.Label">En az seçim sayısı <input class="@Ui.Value.Classes.Input" type="number" name="@(n).MinSelections" value="@f.MinSelections" min="1" max="100"></label>
+    <label class="@Ui.Value.Classes.Label">En çok seçim sayısı <input class="@Ui.Value.Classes.Input" type="number" name="@(n).MaxSelections" value="@f.MaxSelections" min="1" max="100"></label>
+    <label class="@Ui.Value.Classes.Label">Tek başına seçilecek değer <input class="@Ui.Value.Classes.Input" name="@(n).ExclusiveValue" value="@f.ExclusiveValue" maxlength="100" placeholder="yok"></label>
+    </div>
+    </details>
     </details>
     <details open="@(!string.IsNullOrWhiteSpace(f.When) || !string.IsNullOrWhiteSpace(f.RequiredWhen))"><summary>Görünürlük ve koşullu zorunluluk</summary>
     <div class="sb-row">
@@ -136,11 +148,16 @@ else
     {
         if (f.Type == "container") { <h4>@f.Label</h4> continue; }
         <fieldset disabled><legend>@f.Label @(f.Required ? "(zorunlu)" : "")</legend>
+        @if (!string.IsNullOrWhiteSpace(f.Help)) { <p class="sb-answer">@f.Help</p> }
         @if (f.When != null) { <p>@f.When = @f.EqualsValue olduğunda görünür.</p> }
         @if (f.RequiredWhen != null) { <p>@f.RequiredWhen = @f.RequiredValue olduğunda zorunlu.</p> }
         @if (f.Type is "radio" or "selectboxes")
         {
-            @foreach (var choice in f.ReadChoices()) { <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="@(f.Type == "radio" ? "radio" : "checkbox")">@choice.Label</label> }
+            var choices = f.ReadChoices().ToArray();
+            var hint = SurveyAnswers.SelectionHint(f.MinSelections, f.MaxSelections, choices.FirstOrDefault(c => c.Value == f.ExclusiveValue).Label);
+            if (f.MinSelections.HasValue && !f.Required && f.RequiredWhen == null) hint += " Soruyu boş bırakabilirsiniz.";
+            @if (hint.Length > 0) { <p>@hint</p> }
+            @foreach (var choice in choices) { <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="@(f.Type == "radio" ? "radio" : "checkbox")">@choice.Label</label> }
         }
         else if (f.Type == "textarea") { <textarea class="@Ui.Value.Classes.Input" rows="@f.Rows" aria-label="@f.Label"></textarea> }
         else { <input class="@Ui.Value.Classes.Input" type="@(f.Type == "textfield" ? "text" : f.Type)" min="@f.Min" max="@f.Max" accept="@f.AllowedExtensions" aria-label="@f.Label"> }

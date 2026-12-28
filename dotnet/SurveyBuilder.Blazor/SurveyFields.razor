@@ -1,6 +1,7 @@
 @using Microsoft.AspNetCore.Components.Web
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components
+@using SurveyBuilder.Client
 
 @foreach (var field in Fields.EnumerateArray().Where(Answers.Visible).Skip(Skip).Take(Take))
 {
@@ -17,23 +18,34 @@
     {
         field.TryGetProperty("validate", out var rules);
         var required = Answers.Required(field);
+        var help = field.TryGetProperty("help", out var description) ? description.GetString() : null;
+        var selection = type == "selectboxes" ? Guidance(field, rules, path) : default;
+        var descriptionId = help is not null || selection.Hint is not null ? id + "--help" : null;
+        RenderFragment? guidance = descriptionId is null ? null : @<div class="survey-help" id="@descriptionId">
+            @if (help is not null) { <div>@help</div> }
+            @if (selection.Hint is not null) { <span>@selection.Hint</span> }
+            @if (selection.Count is int count) { <span aria-live="polite"> @count seçenek işaretlendi.</span> }
+        </div>;
         <div class="survey-question @(Form?.Ui.DefaultStylesEnabled != false ? "sb-default" : null)" @key="path">
         @if (type == "file" && Form is not null)
         {
             <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
-            <SurveyFileField Id="@id" Spec="@Form.FileSpec(path)" Required="required" Uploaded="@(Answers.Text(path) != "")"
+            @guidance
+            <SurveyFileField Id="@id" DescriptionId="@descriptionId" Spec="@Form.FileSpec(path)" Required="required" Uploaded="@(Answers.Text(path) != "")"
                              OnUpload="file => Form.UploadAsync(path, file)" OnClear="() => TextChanged(path, string.Empty)" />
         }
         else if (Form?.Template(type) is { } template)
         {
             @template(new(id, path, label ?? "", required, field, type == "selectboxes" ? "" : Answers.Text(path),
                 value => TextChanged(path, value), value => Answers.Selected(path, value),
-                (value, enabled) => ChoiceChanged(path, value, enabled)))
+                (value, enabled) => ChoiceChanged(path, value, enabled)) { DescriptionId = descriptionId })
+            @guidance
         }
         else if (type == "radio" && Form?.Ui.RenderRadioAsSelect == true)
         {
             <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
-            <select id="@id" class="@Css.Select" value="@Answers.Text(path)" aria-required="@(required ? "true" : "false")"
+            @guidance
+            <select id="@id" class="@Css.Select" value="@Answers.Text(path)" aria-required="@(required ? "true" : "false")" aria-describedby="@descriptionId"
                     @onchange="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)">
                 <option value="">Seçiniz</option>
                 @foreach (var choice in field.GetProperty("values").EnumerateArray())
@@ -44,7 +56,8 @@
         }
         else if (type is "radio" or "selectboxes")
         {
-            <fieldset><legend class="@labelClass">@label @(required ? "(zorunlu)" : "")</legend>
+            <fieldset aria-describedby="@descriptionId"><legend class="@labelClass">@label @(required ? "(zorunlu)" : "")</legend>
+            @guidance
             @foreach (var choice in field.GetProperty("values").EnumerateArray())
             {
                 var value = choice.GetProperty("value").GetString()!;
@@ -56,7 +69,10 @@
                 }
                 else
                 {
-                    <input class="@Css.Check" id="@choiceId" type="checkbox" checked="@Answers.Selected(path, value)" @onchange="e => ChoiceChanged(path, value, e.Value is true)" />
+                    var selected = Answers.Selected(path, value);
+                    <input class="@Css.Check" id="@choiceId" type="checkbox" checked="@selected"
+                           disabled="@(selection.AtLimit && !selected && value != selection.Exclusive)"
+                           @onchange="e => ChoiceChanged(path, value, e.Value is true)" />
                 }
                 @choice.GetProperty("label").GetString()</label>
             }
@@ -67,20 +83,21 @@
         {
             var max = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("maxLength", out var limit) ? limit.GetInt32() : 10000;
             <label for="@id" class="@labelClass">@label @(required ? "(zorunlu)" : "")</label>
+            @guidance
             @if (type is "number" or "date")
             {
                 var min = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("min", out var lower) ? lower.GetString() : null;
                 var upper = rules.ValueKind == JsonValueKind.Object && rules.TryGetProperty("max", out var bound) ? bound.GetString() : null;
                 <input class="@Css.Input" id="@id" type="@type" min="@min" max="@upper" step="@(type == "number" ? "any" : null)"
-                       aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @onchange="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+                       aria-required="@(required ? "true" : "false")" aria-describedby="@descriptionId" value="@Answers.Text(path)" @onchange="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
             }
             else if (type == "textarea")
             {
-                <textarea class="@Css.Input" id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
+                <textarea class="@Css.Input" id="@id" rows="@(field.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 3)" maxlength="@max" aria-required="@(required ? "true" : "false")" aria-describedby="@descriptionId" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)"></textarea>
             }
             else
             {
-                <input class="@Css.Input" id="@id" type="text" maxlength="@max" aria-required="@(required ? "true" : "false")" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
+                <input class="@Css.Input" id="@id" type="text" maxlength="@max" aria-required="@(required ? "true" : "false")" aria-describedby="@descriptionId" value="@Answers.Text(path)" @oninput="e => TextChanged(path, e.Value?.ToString() ?? string.Empty)" />
             }
         }
         </div>
@@ -96,6 +113,24 @@
     [Parameter] public string Prefix { get; set; } = "";
     [Parameter] public string InstanceId { get; set; } = "survey";
     [Parameter] public EventCallback Changed { get; set; }
+    private (string? Hint, string? Exclusive, int? Count, bool AtLimit) Guidance(JsonElement field, JsonElement rules, string path)
+    {
+        if (rules.ValueKind != JsonValueKind.Object) return default;
+        int? min = rules.TryGetProperty("minSelections", out var lower) ? lower.GetInt32() : null;
+        int? max = rules.TryGetProperty("maxSelections", out var upper) ? upper.GetInt32() : null;
+        var exclusive = rules.TryGetProperty("exclusiveValue", out var single) ? single.GetString() : null;
+        if (min is null && max is null && exclusive is null) return default;
+
+        var choices = field.GetProperty("values").EnumerateArray();
+        var label = exclusive is null ? null :
+            choices.First(c => c.GetProperty("value").GetString() == exclusive).GetProperty("label").GetString();
+        var alone = exclusive is not null && Answers.Selected(path, exclusive);
+        int? count = alone || (min is null && max is null) ? null :
+            choices.Count(c => Answers.Selected(path, c.GetProperty("value").GetString()!));
+        var hint = SurveyAnswers.SelectionHint(min, max, label);
+        if (min.HasValue && !Answers.Required(field)) hint += " Soruyu boş bırakabilirsiniz.";
+        return (hint, exclusive, count, count >= max);
+    }
     private async Task TextChanged(string path, string value) { Answers.SetText(path, value); await Changed.InvokeAsync(); }
     private async Task ChoiceChanged(string path, string value, bool selected) { Answers.SetChoice(path, value, selected); await Changed.InvokeAsync(); }
 }

@@ -179,6 +179,9 @@
         {
             "Answer is required." => "Bu alanı doldurun.",
             "Select at least one choice." => "En az bir seçenek işaretleyin.",
+            "Too few choices selected." => $"En az {field.GetProperty("validate").GetProperty("minSelections").GetInt32()} seçenek işaretleyin.",
+            "Too many choices selected." => $"En fazla {field.GetProperty("validate").GetProperty("maxSelections").GetInt32()} seçenek işaretleyin.",
+            "Exclusive choice must be selected alone." => "Tek başına seçilmesi gereken seçeneği diğerleriyle birlikte işaretleyemezsiniz.",
             "Answer is outside the allowed range." => "Yanıt izin verilen aralığın dışında.",
             "Answer does not satisfy the comparison rule." => "Diğer soruyla karşılaştırma koşulu sağlanmadı.",
             "The comparison field must be answered." => "Önce karşılaştırılan soruyu yanıtlayın.",

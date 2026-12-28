@@ -12,7 +12,11 @@ Restore ve rebuild yapın. Test SDK'sı 10.0.405. Testte Microsoft.AspNetCore.Ap
 
 Bildirimsel kuralları ana formda düzenleyin. C# editörü varsayılan olarak kapalıdır. Yalnızca yetkili geliştiricilere açmak için `Survey:Ui:EnableDeveloperEditor` değerini `true` yapın. Aşağıdaki `MapBlazorHub` kaydı yalnızca bu editörü kullanan klasik MVC host'ları için gereklidir.
 
-Başlıklarda, etiketlerde ve düzenli ifadelerde satır sonları veya denetim karakterleri varsa editör metni tek satırlık bir JSON dizesi olarak gösterir. Örneğin `yes|json:"İlk satır\nİkinci satır"` tek seçenektir. Metnin kendisi `json:` ile başlıyorsa `json:"json:örnek"` yazın. Bu önek olmadan yazılan düzenli ifadelerde ters eğik çizgiler aynen korunur. Karakter sınırları çözümlenmiş metne uygulanır.
+**Soru açıklaması** alanına katılımcıya yardımcı olacak kısa bir yönerge yazabilirsiniz. Açıklama en fazla 2.000 karakterlik düz metindir. **Önizle** ile sorunun altında nasıl göründüğünü kontrol edin.
+
+**Çoklu seçim** sorularında **Seçenekler → Çoklu seçim kuralları** bölümünü açın. Örneğin üç hizmet arasından ikisinin seçilmesini istiyorsanız her iki sınıra da `2` yazın. Ayrıca `yok|Hiçbiri` seçeneği ekleyip **Tek başına seçilecek değer** alanına `yok` yazabilirsiniz. Katılımcı iki hizmeti veya yalnızca “Hiçbiri”ni seçebilir. Soru zorunluysa en az bir yanıt gerekir. İsteğe bağlıysa boş bırakılabilir.
+
+Başlıklarda, etiketlerde, soru açıklamalarında ve düzenli ifadelerde satır sonları veya denetim karakterleri varsa editör metni tek satırlık bir JSON dizesi olarak gösterir. Örneğin `yes|json:"İlk satır\nİkinci satır"` tek seçenektir. Metnin kendisi `json:` ile başlıyorsa `json:"json:örnek"` yazın. Bu önek olmadan yazılan düzenli ifadelerde ters eğik çizgiler aynen korunur. Karakter sınırları çözümlenmiş metne uygulanır.
 
 Mevcut endpoint kayıtlarının yanına eksik olanları birer kez ekleyin. Mevcut middleware sırasını, YetkiNet ve CSRF ayarlarını koruyun.
 

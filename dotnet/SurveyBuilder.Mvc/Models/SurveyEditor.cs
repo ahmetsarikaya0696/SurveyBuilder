@@ -44,6 +44,7 @@ public sealed class SurveyEditor
         foreach (var f in fields.EnumerateArray())
         {
             var item = new EditorField { Parent = parent, Key = f.GetProperty("key").GetString()!, Label = f.GetProperty("label").GetString()!, Type = f.GetProperty("type").GetString()! };
+            if (f.TryGetProperty("help", out var help)) item.Help = help.GetString();
             if (f.TryGetProperty("hideLabel", out var hidden)) item.HideLabel = hidden.GetBoolean();
             if (f.TryGetProperty("rows", out var rows)) item.Rows = rows.GetInt32();
             if (f.TryGetProperty("validate", out var rules))
@@ -51,6 +52,9 @@ public sealed class SurveyEditor
                 item.Required = rules.TryGetProperty("required", out var req) && req.GetBoolean();
                 if (rules.TryGetProperty("minLength", out var min)) item.MinLength = min.GetInt32();
                 if (rules.TryGetProperty("maxLength", out var max)) item.MaxLength = max.GetInt32();
+                if (rules.TryGetProperty("minSelections", out var minSelections)) item.MinSelections = minSelections.GetInt32();
+                if (rules.TryGetProperty("maxSelections", out var maxSelections)) item.MaxSelections = maxSelections.GetInt32();
+                if (rules.TryGetProperty("exclusiveValue", out var exclusive)) item.ExclusiveValue = exclusive.GetString();
                 if (rules.TryGetProperty("requiredIf", out var requiredIf))
                 {
                     item.RequiredWhen = requiredIf.GetProperty("when").GetString();
@@ -126,6 +130,13 @@ public sealed class SurveyEditor
             {
                 visited++;
                 var node = new JsonObject { ["type"] = f.Type, ["key"] = f.Key, ["label"] = f.Label, ["input"] = true, ["hideLabel"] = f.HideLabel };
+                if (f.HasSelectionRules && f.Type != "selectboxes")
+                    throw new ArgumentException($"{f.Path} için çoklu seçim türünü seçin veya çoklu seçim kurallarını temizleyin.");
+                if (!string.IsNullOrWhiteSpace(f.Help))
+                {
+                    if (f.Type == "container") throw new ArgumentException($"{f.Path} bir grup olduğu için soru açıklamasını temizleyin.");
+                    node["help"] = f.Help;
+                }
                 if (f.Type == "container") { node["tree"] = true; node["components"] = Build(f.Path, depth + 1); }
                 else
                 {
@@ -136,6 +147,9 @@ public sealed class SurveyEditor
                         foreach (var (value, label) in f.ReadChoices())
                             choices.Add(new JsonObject { ["value"] = value, ["label"] = label });
                         node["values"] = choices;
+                        if (f.MinSelections is not null) rules["minSelections"] = f.MinSelections;
+                        if (f.MaxSelections is not null) rules["maxSelections"] = f.MaxSelections;
+                        if (!string.IsNullOrWhiteSpace(f.ExclusiveValue)) rules["exclusiveValue"] = f.ExclusiveValue;
                     }
                     else if (f.Type is "textfield" or "textarea")
                     {
@@ -245,6 +259,7 @@ public sealed class EditorField
     public string? Parent { get; set; } = "";
     [Required, StringLength(100)] public string Key { get; set; } = "question";
     [ModelBinder(typeof(EditorText)), Required, StringLength(2000)] public string Label { get; set; } = "Yeni soru";
+    [ModelBinder(typeof(EditorText)), StringLength(2000)] public string? Help { get; set; }
     [Required] public string Type { get; set; } = "textfield";
     public bool Required { get; set; }
     public bool HideLabel { get; set; }
@@ -252,6 +267,10 @@ public sealed class EditorField
     public int MaxLength { get; set; } = 10000;
     public int Rows { get; set; } = 3;
     public string? Choices { get; set; } = "yes|Evet\nno|Hayır";
+    [Range(1, 100)] public int? MinSelections { get; set; }
+    [Range(1, 100)] public int? MaxSelections { get; set; }
+    [StringLength(100)] public string? ExclusiveValue { get; set; }
+    internal bool HasSelectionRules => MinSelections.HasValue || MaxSelections.HasValue || !string.IsNullOrWhiteSpace(ExclusiveValue);
     public string? When { get; set; }
     public string? EqualsValue { get; set; }
 

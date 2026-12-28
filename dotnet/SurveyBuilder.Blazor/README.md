@@ -42,6 +42,8 @@ Aşağıdaki örneklerde `surveyId` ve `versionId` birer `Guid`, `HandleReceipt`
 
 Düz şemalarda `SaveProgress` varsayılan olarak kapalıdır. `QuestionsPerStep` görünür üst seviye soru sayısıdır. Grup bölünmez. `ReviewBeforeSubmit` ile önizlemeyi, `ShowCompletedResponse` ile tamamlanan anketin salt okunur görünümünü açabilirsiniz.
 
+Soru açıklaması ve seçim sınırları şemadan okunur. Üst sınıra ulaşınca form henüz seçilmemiş normal seçenekleri devre dışı bırakır. “Hiçbiri” gibi tek başına seçilebilen bir seçeneğe her zaman geçilebilir. Özel bir alan şablonunda `aria-describedby="@context.DescriptionId"` kullanarak formun ürettiği açıklamayı giriş alanına bağlayın. Çoklu seçimlerde `context.SetChoice` üst sınırı uygular ve çelişen işaretleri temizler.
+
 Adımları tanımlanmış şemalarda sayfa sırası ve boyutu sunucu tanımından gelir. Bu şemalarda taslak kaydı ve önizleme daima açıktır. Özel istemciler taslak için `ISurveyDraftClient`, dosya soruları için `ISurveyFileClient` sağlamalıdır. Değişiklik çakışmasında kullanıcı güncel kaydı yüklemeyi seçene kadar yerel düzenlemeler korunur.
 
 Belge için yüklemeden dönen GUID kaydedilir. Dosya adını bir kimlik olarak kullanmayın. Daha önce taslağa bağlanmış belgeyi değiştirirken yeni yanıtı kaydedin. BFF kullanan ekranlarda indirme bağlantısı tarayıcıyı aynı kaynaktaki yetkili uç noktaya yönlendirir. Diğer host'lar `ISurveyFileClient.DownloadFileAsync` ile kendi indirme akışlarını sağlar.

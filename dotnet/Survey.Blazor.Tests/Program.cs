@@ -88,6 +88,62 @@ component.Find("section > fieldset > button").Click();
 component.WaitForAssertion(() => Equal(true, component.Find("section > fieldset > button").HasAttribute("disabled")));
 Equal("Keep my text", transport.LastAnswers.GetProperty("group").GetProperty("comment").GetString());
 Console.WriteLine("PASS timeouts, expired credentials and invalid responses retain answers and permit retry");
+transport.Schema = JsonSerializer.SerializeToElement(new
+{
+    display = "form", components = new object[] {
+        new { type = "container", input = true, tree = true, key = "group", label = "Grup", components = new[] {
+            new { type = "selectboxes", input = true, key = "channels", label = "Kanallar", help = "Son 30 günü düşünün.",
+                values = new[] { "email", "office", "phone", "none" }.Select(value => new { value, label = value == "none" ? "Hiçbiri" : value }),
+                validate = new { minSelections = 2, maxSelections = 2, exclusiveValue = "none" } }
+        } },
+        new { type = "textfield", input = true, key = "name", label = "Ofis", help = "İl & ilçe yazın.",
+            conditional = new { show = true, when = "group.channels", eq = "office" } }
+    }
+});
+component.SetParametersAndRender(p => p.Add(x => x.SurveyId, Guid.NewGuid()));
+component.WaitForAssertion(() => Equal(4, component.FindAll("input[type=checkbox]").Count));
+var hintId = component.Find("fieldset[aria-describedby]").GetAttribute("aria-describedby");
+var hint = component.Find("#" + hintId).TextContent;
+Equal(true, hint.Contains("Son 30 günü") && hint.Contains("Tam 2 seçenek") && hint.Contains("Hiçbiri") && hint.Contains("boş bırakabilirsiniz"));
+var beforeChoices = transport.Posts;
+component.Find("input[id$='-office']").Change(true);
+var inputHelp = component.Find("input[type=text]").GetAttribute("aria-describedby");
+Equal("İl & ilçe yazın.", component.Find("#" + inputHelp).TextContent);
+component.Find("section > fieldset > button").Click();
+Equal(beforeChoices, transport.Posts);
+Equal(true, component.Find("[role=status]").TextContent.Contains("En az 2"));
+component.Find("input[type=text]").Input("Ankara");
+component.Find("input[id$='-email']").Change(true);
+Equal(true, component.Find("input[id$='-phone']").HasAttribute("disabled"));
+Equal(false, component.Find("input[id$='-none']").HasAttribute("disabled"));
+Equal(true, component.Find("#" + hintId).TextContent.Contains("2 seçenek işaretlendi"));
+component.Find("input[id$='-none']").Change(true);
+Equal(0, component.FindAll("input[type=text]").Count);
+Equal(1, component.FindAll("input[checked]").Count);
+Equal(false, component.Find("input[id$='-phone']").HasAttribute("disabled"));
+component.Find("input[id$='-office']").Change(true);
+Equal(false, component.Find("input[id$='-none']").HasAttribute("checked"));
+Equal("", component.Find("input[type=text]").GetAttribute("value") ?? "");
+component.Find("input[id$='-none']").Change(true);
+component.Find("section > fieldset > button").Click();
+component.WaitForAssertion(() => Equal(beforeChoices + 1, transport.Posts));
+var selected = transport.LastAnswers.GetProperty("group").GetProperty("channels");
+Equal("none", selected.EnumerateObject().Single().Name);
+Equal(true, selected.GetProperty("none").GetBoolean());
+Equal(JsonValueKind.Null, transport.LastAnswers.GetProperty("name").ValueKind);
+Console.WriteLine("PASS accessible hints, live limits, exclusive choices and conditional cleanup in a nested group");
+
+var choiceState = new SurveyAnswers(transport.Schema);
+foreach (var key in new[] { "email", "office", "phone" }) choiceState.SetChoice("group.channels", key, true);
+Equal(false, choiceState.Selected("group.channels", "phone"));
+choiceState.Validate();
+choiceState.SetChoice("group.channels", "none", true);
+choiceState.Validate();
+Equal(false, choiceState.Selected("group.channels", "email"));
+choiceState.SetChoice("group.channels", "phone", true);
+Equal(false, choiceState.Selected("group.channels", "none"));
+Equal(true, choiceState.Selected("group.channels", "phone"));
+Console.WriteLine("PASS custom checkbox callbacks respect limits and switch both ways");
 component.Dispose();
 using (var resumeContext = new TestContext())
 {

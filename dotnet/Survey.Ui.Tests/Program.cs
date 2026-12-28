@@ -235,6 +235,49 @@ await Run("named steps and declarative rules survive an editor round trip", () =
     try { restored.Schema(); throw new Exception("Empty step accepted."); } catch (ArgumentException) { }
     return Task.CompletedTask;
 });
+await Run("choice rules and question help survive editing and appear in the respondent preview", async () =>
+{
+    const string help = "Son 12 ayı düşünün & size uyanları işaretleyin.";
+    var editor = new SurveyEditor { Fields = [new() {
+        Key = "services", Type = "selectboxes", Label = "Hizmetler", Help = help,
+        Choices = "a|A\nb|B\nc|C\nnone|Hiçbiri", MinSelections = 2, MaxSelections = 3, ExclusiveValue = "none"
+    }] };
+    var schema = editor.Schema();
+    var field = schema.GetProperty("components")[0];
+    Equal(help, field.GetProperty("help").GetString());
+    var rules = field.GetProperty("validate");
+    Equal(2, rules.GetProperty("minSelections").GetInt32());
+    Equal(3, rules.GetProperty("maxSelections").GetInt32());
+    Equal("none", rules.GetProperty("exclusiveValue").GetString());
+    var version = new SurveyVersion(Guid.NewGuid(), 1, editor.Title, schema, SurveyStatus.Draft, null);
+    var restored = SurveyEditor.From(new SurveyDetails(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [version]));
+    Equal(true, JsonElement.DeepEquals(schema, restored.Schema()));
+
+    var form = new Dictionary<string, string>
+    {
+        ["__RequestVerificationToken"] = antiforgery, ["Title"] = editor.Title, ["command"] = "preview",
+        ["Fields[0].Type"] = "selectboxes", ["Fields[0].Key"] = "services", ["Fields[0].Label"] = "Hizmetler",
+        ["Fields[0].Choices"] = editor.Fields[0].Choices!, ["Fields[0].Help"] = help,
+        ["Fields[0].MinSelections"] = "2", ["Fields[0].MaxSelections"] = "3", ["Fields[0].ExclusiveValue"] = "none"
+    };
+    using var response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+    response.EnsureSuccessStatusCode();
+    var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    var preview = html.Split("<section aria-label=\"Önizleme\">").Last();
+    if (!preview.Contains(help) || !preview.Contains(SurveyAnswers.SelectionHint(2, 3, "Hiçbiri")) ||
+        !html.Contains("Fields[0].ExclusiveValue\" value=\"none\"") ||
+        !html.Contains("Fields[0].MinSelections\" value=\"2\"") || !html.Contains("Fields[0].MaxSelections\" value=\"3\""))
+        throw new Exception("Question help or selection rules missing from the editor or preview.");
+
+    var before = backend.Writes;
+    form["command"] = "save";
+    form["Fields[0].Type"] = "radio";
+    using var invalid = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));
+    Equal(HttpStatusCode.OK, invalid.StatusCode);
+    if (!(await invalid.Content.ReadAsStringAsync()).Contains("role=\"alert\""))
+        throw new Exception("Changing the field type silently discarded selection rules.");
+    Equal(before, backend.Writes);
+});
 await Run("preview validates ordered steps and does not create a survey", async () =>
 {
     var before = backend.Writes;
@@ -275,7 +318,7 @@ await Run("imported editor text survives browser line endings and control charac
     {
         display = "form", steps = new[] { new { key = "page", title = stepTitle, fields = new[] { "opt", "code", "plain" } } },
         components = new object[] {
-            new { type = "radio", input = true, key = "opt", label = question,
+            new { type = "radio", input = true, key = "opt", label = question, help = stepTitle,
                 values = new[] { new { value = "a", label = option }, new { value = "b", label = literal }, new { value = "c", label = "  spaced  " } } },
             new { type = "textfield", input = true, key = "code", label = literal, validate = new { regex = pattern } },
             new { type = "textfield", input = true, key = "plain", label = "Code", validate = new { regex = plainPattern } }
@@ -289,7 +332,7 @@ await Run("imported editor text survives browser line endings and control charac
         var html = await http.GetStringAsync($"/survey-builder/edit/{survey.Id}");
         var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = antiforgery, ["command"] = "save" };
         foreach (var name in new[] { "Id", "Revision", "VersionId", "Title", "Steps[0].Key", "Steps[0].Title",
-            "Fields[0].Key", "Fields[0].Label", "Fields[1].Key", "Fields[1].Label", "Fields[1].Regex",
+            "Fields[0].Key", "Fields[0].Label", "Fields[0].Help", "Fields[1].Key", "Fields[1].Label", "Fields[1].Regex",
             "Fields[2].Key", "Fields[2].Label", "Fields[2].Regex" })
         {
             var match = Regex.Match(html, $"name=\"{Regex.Escape(name)}\" value=\"([^\"]*)\"");
@@ -308,6 +351,7 @@ await Run("imported editor text survives browser line endings and control charac
         Equal(stepTitle, result.GetProperty("steps")[0].GetProperty("title").GetString());
         var fields = result.GetProperty("components");
         Equal(question, fields[0].GetProperty("label").GetString());
+        Equal(stepTitle, fields[0].GetProperty("help").GetString());
         Equal(true, JsonElement.DeepEquals(schema.GetProperty("components")[0].GetProperty("values"), fields[0].GetProperty("values")));
         Equal(literal, fields[1].GetProperty("label").GetString());
         Equal(pattern, fields[1].GetProperty("validate").GetProperty("regex").GetString());
@@ -334,7 +378,8 @@ await Run("editor accepts a complete form with more than 1024 values", async () 
         form[name + "Rows"] = "3";
         form[name + "Choices"] = "yes|Evet\r\nno|Hayır";
         foreach (var key in new[] { "Parent", "When", "EqualsValue", "RequiredWhen", "RequiredValue", "Regex",
-            "Min", "Max", "CompareOperator", "CompareField", "AllowedExtensions", "MaxSizeBytes" })
+            "Min", "Max", "CompareOperator", "CompareField", "AllowedExtensions", "MaxSizeBytes",
+            "Help", "MinSelections", "MaxSelections", "ExclusiveValue" })
             form[name + key] = "";
     }
     var response = await http.PostAsync("/survey-builder/editor", new FormUrlEncodedContent(form));

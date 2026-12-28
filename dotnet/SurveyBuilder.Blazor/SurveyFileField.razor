@@ -4,7 +4,7 @@
 @using SurveyBuilder.Client
 
 <InputFile @key="inputVersion" id="@Id" class="@Form.Ui.Classes.Input" accept="@string.Join(",", Spec.AllowedExtensions)"
-           aria-required="@(Required ? "true" : "false")" aria-describedby="@(Id + "-note")" OnChange="UploadAsync" />
+           aria-required="@(Required ? "true" : "false")" aria-describedby="@(DescriptionId is null ? Id + "-note" : $"{Id}-note {DescriptionId}")" OnChange="UploadAsync" />
 <small id="@(Id + "-note")">@string.Join(", ", Spec.AllowedExtensions) · En fazla @Spec.MaxSizeBytes bayt</small>
 @if (Uploaded)
 {
@@ -22,6 +22,7 @@
     }
     [CascadingParameter] public SurveyForm Form { get; set; } = default!;
     [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public string? DescriptionId { get; set; }
     [Parameter, EditorRequired] public SurveyFileFieldSpec Spec { get; set; } = default!;
     [Parameter] public bool Required { get; set; }
     [Parameter] public bool Uploaded { get; set; }
