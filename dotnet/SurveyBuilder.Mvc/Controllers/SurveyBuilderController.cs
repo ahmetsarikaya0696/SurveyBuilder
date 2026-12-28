@@ -30,14 +30,14 @@ public sealed class SurveyBuilderController(ISurveyOperations client) : Controll
     }
 
     [HttpPost("editor")]
-    [RequestSizeLimit(524288)]
-    [RequestFormLimits(ValueCountLimit = 4096)]
+    [RequestSizeLimit(1048576)]
+    [RequestFormLimits(ValueCountLimit = 8192)]
     public async Task<IActionResult> Editor([FromForm] SurveyEditor model, string command, CancellationToken cancellationToken)
     {
         try
         {
             if (string.IsNullOrEmpty(command)) return BadRequest();
-            if (model.Fields.Count > 200) return BadRequest();
+            if (model.Fields.Count > 200 || model.Steps.Count > 200) return BadRequest();
             if (model.Id is Guid surveyId)
             {
                 var survey = await client.GetAsync(surveyId, cancellationToken);
@@ -53,11 +53,27 @@ public sealed class SurveyBuilderController(ISurveyOperations client) : Controll
                 if (model.Status != SurveyStatus.Draft && command is not ("revision" or "close"))
                     return Conflict();
             }
-            if (command == "add")
+            if (command == "add-step")
+            {
+                if (model.Steps.Count >= 200) return BadRequest();
+                model.Steps.Add(new() { Key = "step" + Guid.NewGuid().ToString("N")[..8], Title = $"Adım {model.Steps.Count + 1}" });
+                ModelState.Clear();
+            }
+            else if (command.StartsWith("remove-step:", StringComparison.Ordinal) ||
+                     command.StartsWith("up-step:", StringComparison.Ordinal) ||
+                     command.StartsWith("down-step:", StringComparison.Ordinal))
+            {
+                if (!int.TryParse(command.AsSpan(command.IndexOf(':') + 1), out var index) || index < 0 || index >= model.Steps.Count)
+                    return BadRequest();
+                if (command.StartsWith("remove-step:", StringComparison.Ordinal)) model.RemoveStep(index);
+                else model.MoveStep(index, command.StartsWith("up-step:", StringComparison.Ordinal) ? -1 : 1);
+                ModelState.Clear();
+            }
+            else if (command == "add")
             {
                 if (model.Fields.Count >= 200) throw new ArgumentException("En fazla 200 alan olabilir.");
                 var key = "question" + Guid.NewGuid().ToString("N")[..8];
-                model.Fields.Add(new() { Key = key }); ModelState.Clear();
+                model.Fields.Add(new() { Key = key, Step = Math.Max(0, model.Steps.Count - 1) }); ModelState.Clear();
             }
             else if (command == "template") { model.ApplyTemplate(); ModelState.Clear(); }
             else if (command.StartsWith("remove:") || command.StartsWith("up:") || command.StartsWith("down:"))
@@ -107,7 +123,7 @@ public sealed class SurveyBuilderController(ISurveyOperations client) : Controll
         }
         catch (ArgumentException error) { ModelState.AddModelError("", error.Message); }
         catch (SurveyApiException e) when (e.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
-        { ModelState.AddModelError("", "Anket yayımlanamadı. Taslağın kurallarını güncel şemayla validasyon editöründe derleyip düzeltin."); }
+        { ModelState.AddModelError("", "Anket yayımlanamadı. Taslak kurallarını ve sorular arasındaki bağlantıları kontrol edin."); }
         catch (SurveySessionException) { Response.StatusCode = 401; ModelState.AddModelError("", "Oturum süresi doldu. Girdiğiniz alanları kopyalayıp yeniden oturum açın."); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { Response.StatusCode = 504; ModelState.AddModelError("", "İstek zaman aşımına uğradı. Tekrar denemeden önce kayıt durumunu kontrol edin."); }

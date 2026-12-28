@@ -1,21 +1,19 @@
+@inject Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider Actions
+@using Microsoft.AspNetCore.Mvc.Controllers
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyUiOptions> Ui
 @inject Microsoft.Extensions.Options.IOptions<SurveyBuilder.Client.SurveyRoutes> RouteSettings
 @using SurveyBuilder.Client
-@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Policies
+@using SurveyBuilder.Mvc.Models
 @model SurveyBuilder.Mvc.Models.SurveyEditor
 @{ Layout = "~/Views/Shared/_SurveyShell.cshtml"; ViewData["Title"] = "Anket düzenleme"; var editable = Model.Status == SurveyStatus.Draft; }
 <div id="survey-editor">@{ ViewData["SurveyHeading"] = "Anket düzenleme"; }<a href="@Url.Content($"~/{RouteSettings.Value.Builder}")">Listeye dön</a>
 @if (Model.Id.HasValue) { <a href="@Url.Content($"~/{RouteSettings.Value.Builder}/report/{Model.Id}/{Model.VersionId}")">Bu sürümün sonuçları</a> }
-<ul>@foreach (var version in Model.History) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/report/{Model.Id}/{version.Id}")">Sürüm @version.Number sonuçları (@version.Status)</a></li> }</ul>
-@if (Model.Id.HasValue && (await Policies.AuthorizeAsync(User, null, SurveyBuilder.Mvc.Registration.RuleDeveloperPolicy)).Succeeded)
-{
-    <nav aria-label="Geliştirici araçları">
-    @foreach (var version in Model.History)
-    {
-        <a href="@Url.Content($"~/{RouteSettings.Value.Builder}/{Model.Id}/versions/{version.Id}/rules")">Sürüm @version.Number · Validasyon editörü</a>
-    }
-    </nav>
-}
+@{ var exportEnabled = Actions.ActionDescriptors.Items.OfType<ControllerActionDescriptor>().Any(a => a.ControllerName == "SurveyExcel" && a.ActionName == "Export"); }
+<ul>@foreach (var version in Model.History) { <li><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/report/{Model.Id}/{version.Id}")">Sürüm @version.Number sonuçları (@version.Status)</a>
+@if (version.Status != SurveyStatus.Closed) { <a href="@Url.Action("Index", "SurveyAssignments", new { id = Model.Id, versionId = version.Id })">Atamalar</a> }
+@if (exportEnabled && Url.Action("Export", "SurveyExcel", new { id = Model.Id, versionId = version.Id }) is { } exportUrl)
+{ <a href="@exportUrl">Tanımı Excel olarak indir</a> }
+</li> }</ul>
 <p role="status">@Model.Message</p>
 @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p role="alert" class="error @Ui.Value.Classes.ValidationError">@error.ErrorMessage</p> }
 <form method="post" action="@Url.Content($"~/{RouteSettings.Value.Builder}/editor")">
@@ -24,28 +22,86 @@
 @if (!editable) { <p>Bu sürüm salt okunur. Düzenlemek için yeni sürüm oluşturun.</p> }
 <fieldset disabled="@(!editable)">
 <legend>Anket içeriği</legend>
-<label class="@Ui.Value.Classes.Label">Başlık <input class="@Ui.Value.Classes.Input" name="Title" value="@Model.Title" maxlength="200" required></label>
-<p>Sabit anahtarlar cevaplarla eşleşir. Grup içindeki alanlar için üst grubun tam yolunu kullanın. Koşul yalnızca önceki koşulsuz seçim sorusuna bağlanabilir.</p>
+<p>Satır sonları ve özel karakterler <code>json:"İlk satır\nİkinci satır"</code> biçiminde gösterilir. Düzenli ifadelerde <code>json:</code> öneki yoksa ters eğik çizgileri olduğu gibi yazın.</p>
+<label class="@Ui.Value.Classes.Label">Başlık <input class="@Ui.Value.Classes.Input" name="Title" value="@EditorText.Encode(Model.Title)" maxlength="@EditorText.MaxLength(200)" required></label>
+<h2>Adımlar</h2>
+<p>Adım eklemezseniz sorular tek formda açılır. Adımlı formlarda her geçişte taslak kaydedilir. Grup içindeki sorular grubun adımını izler.</p>
+@for (var j = 0; j < Model.Steps.Count; j++)
+{
+    var step = Model.Steps[j];
+    <div class="sb-row">
+        <label class="@Ui.Value.Classes.Label">@(j+1). adımın başlığı <input class="@Ui.Value.Classes.Input" name="Steps[@j].Title" value="@EditorText.Encode(step.Title)" maxlength="@EditorText.MaxLength(200)" required></label>
+        <label class="@Ui.Value.Classes.Label">Sabit anahtar <input class="@Ui.Value.Classes.Input" name="Steps[@j].Key" value="@step.Key" maxlength="100" required></label>
+        @if (editable)
+        {
+            <div>
+            <button class="@Ui.Value.Classes.SecondaryButton" name="command" value="up-step:@j" disabled="@(j == 0)" formnovalidate>Adımı yukarı taşı</button>
+            <button class="@Ui.Value.Classes.SecondaryButton" name="command" value="down-step:@j" disabled="@(j + 1 == Model.Steps.Count)" formnovalidate>Adımı aşağı taşı</button>
+            </div>
+            <button class="@Ui.Value.Classes.DangerButton" name="command" value="remove-step:@j" formnovalidate>Adımı kaldır, soruları koru</button>
+        }
+    </div>
+}
+@if (editable) { <button class="@Ui.Value.Classes.SecondaryButton" name="command" value="add-step" disabled="@(Model.Steps.Count >= 200)" formnovalidate>Adım ekle</button> }
+<h2>Sorular ve gruplar</h2>
+<p>Koşullar için önceki bir seçim sorusunun yolunu ve seçenek değerini girin. İç içe alanlarda üst grup yolunu kullanın. Örneğin <code>iletisim.tercih</code>.</p>
 @for (var i = 0; i < Model.Fields.Count; i++)
 {
     var f = Model.Fields[i]; var n = $"Fields[{i}]";
-    <fieldset><legend>@(i+1). @f.Label</legend>
+    <fieldset class="sb-field"><legend>@(i+1). @f.Label</legend>
+    <div class="sb-row">
+    @if (Model.Steps.Count > 0)
+    {
+        <label class="@Ui.Value.Classes.Label">Adım <select class="@Ui.Value.Classes.Select" name="@(n).Step">
+        @for (var j = 0; j < Model.Steps.Count; j++) { <option value="@j" selected="@(f.Step == j)">@(j+1). @Model.Steps[j].Title</option> }
+        </select></label>
+    }
     <label class="@Ui.Value.Classes.Label">Tür <select class="@Ui.Value.Classes.Select" name="@(n).Type">
-    @foreach (var type in new[] { "textfield", "textarea", "radio", "selectboxes", "container" }) { <option value="@type" selected="@(type == f.Type)">@(type switch { "textfield" => "Kısa metin", "textarea" => "Uzun metin", "radio" => "Tek seçim", "selectboxes" => "Çoklu seçim", _ => "Grup" })</option> }
+    @foreach (var type in new[] { "textfield", "textarea", "radio", "selectboxes", "number", "date", "file", "container" }) { <option value="@type" selected="@(type == f.Type)">@(type switch { "textfield" => "Kısa metin", "textarea" => "Uzun metin", "radio" => "Tek seçim", "selectboxes" => "Çoklu seçim", "number" => "Sayı", "date" => "Tarih", "file" => "Belge", _ => "Grup" })</option> }
     </select></label>
     <label class="@Ui.Value.Classes.Label">Sabit anahtar <input class="@Ui.Value.Classes.Input" name="@(n).Key" value="@f.Key" required maxlength="100"></label>
-    <label class="@Ui.Value.Classes.Label">Etiket <input class="@Ui.Value.Classes.Input" name="@(n).Label" value="@f.Label" required maxlength="2000"></label>
+    <label class="@Ui.Value.Classes.Label">Etiket <input class="@Ui.Value.Classes.Input" name="@(n).Label" value="@EditorText.Encode(f.Label)" required maxlength="@EditorText.MaxLength(2000)"></label>
     <label class="@Ui.Value.Classes.Label">Üst grup yolu (ana seviye için boş) <input class="@Ui.Value.Classes.Input" name="@(n).Parent" value="@f.Parent"></label>
+    </div>
     <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="checkbox" name="@(n).Required" value="true" checked="@f.Required"> Zorunlu</label>
     <input type="hidden" name="@(n).Required" value="false">
     <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="checkbox" name="@(n).HideLabel" value="true" checked="@f.HideLabel"> Etiketi yalnızca ekran okuyuculara göster</label>
     <input type="hidden" name="@(n).HideLabel" value="false">
-    <label class="@Ui.Value.Classes.Label">Seçenekler (her satır değer|Etiket) <textarea class="@Ui.Value.Classes.Input" name="@(n).Choices" rows="3">@f.Choices</textarea></label>
+    <details open="@(f.Type is "radio" or "selectboxes")"><summary>Seçenekler</summary>
+    <label class="@Ui.Value.Classes.Label">Her satıra değer|Etiket <textarea class="@Ui.Value.Classes.Input" name="@(n).Choices" rows="3">@f.Choices</textarea></label>
+    </details>
+    <details open="@(!string.IsNullOrWhiteSpace(f.When) || !string.IsNullOrWhiteSpace(f.RequiredWhen))"><summary>Görünürlük ve koşullu zorunluluk</summary>
+    <div class="sb-row">
+    <label class="@Ui.Value.Classes.Label">Görünürlük için soru yolu <input class="@Ui.Value.Classes.Input" name="@(n).When" value="@f.When"></label>
+    <label class="@Ui.Value.Classes.Label">Görünür yapan seçim <input class="@Ui.Value.Classes.Input" name="@(n).EqualsValue" value="@f.EqualsValue"></label>
+    <label class="@Ui.Value.Classes.Label">Zorunluluk için soru yolu <input class="@Ui.Value.Classes.Input" name="@(n).RequiredWhen" value="@f.RequiredWhen"></label>
+    <label class="@Ui.Value.Classes.Label">Zorunlu yapan seçim <input class="@Ui.Value.Classes.Input" name="@(n).RequiredValue" value="@f.RequiredValue"></label>
+    </div></details>
+    <details open="@(f.Regex != null || f.MinLength > 0 || f.MaxLength < 10000)"><summary>Metin kuralları</summary>
+    <div class="sb-row">
     <label class="@Ui.Value.Classes.Label">En az karakter <input class="@Ui.Value.Classes.Input" type="number" name="@(n).MinLength" value="@f.MinLength" min="0" max="10000"></label>
     <label class="@Ui.Value.Classes.Label">En çok karakter <input class="@Ui.Value.Classes.Input" type="number" name="@(n).MaxLength" value="@f.MaxLength" min="0" max="10000"></label>
     <label class="@Ui.Value.Classes.Label">Metin satırı <input class="@Ui.Value.Classes.Input" type="number" name="@(n).Rows" value="@f.Rows" min="1" max="20"></label>
-    <label class="@Ui.Value.Classes.Label">Görünürlük: kaynak soru yolu <input class="@Ui.Value.Classes.Input" name="@(n).When" value="@f.When"></label>
-    <label class="@Ui.Value.Classes.Label">Görünürlük: seçilen değer <input class="@Ui.Value.Classes.Input" name="@(n).EqualsValue" value="@f.EqualsValue"></label>
+    <label class="@Ui.Value.Classes.Label">Düzenli ifade <input class="@Ui.Value.Classes.Input" name="@(n).Regex" value="@EditorText.Encode(f.Regex)" maxlength="@EditorText.MaxLength(500)" placeholder="^[A-Z]{2}$"></label>
+    </div></details>
+    <details open="@(f.Type is "number" or "date")"><summary>Sayı ve tarih kuralları</summary>
+    <p>Ondalıklarda nokta, tarihlerde YYYY-AA-GG biçimi kullanın. Karşılaştırmayı aynı türde önceki bir soruya bağlayın.</p>
+    <div class="sb-row">
+    <label class="@Ui.Value.Classes.Label">Alt sınır <input class="@Ui.Value.Classes.Input" name="@(n).Min" value="@f.Min"></label>
+    <label class="@Ui.Value.Classes.Label">Üst sınır <input class="@Ui.Value.Classes.Input" name="@(n).Max" value="@f.Max"></label>
+    <label class="@Ui.Value.Classes.Label">Bu cevap <select class="@Ui.Value.Classes.Select" name="@(n).CompareOperator">
+    <option value="">Karşılaştırma yok</option>
+    @foreach (var (op, title) in new[] { ("eq", "eşit"), ("neq", "farklı"), ("gt", "büyük"), ("gte", "büyük veya eşit"), ("lt", "küçük"), ("lte", "küçük veya eşit") })
+    { <option value="@op" selected="@(f.CompareOperator == op)">@title</option> }
+    </select></label>
+    <label class="@Ui.Value.Classes.Label">Karşılaştırılan soru yolu <input class="@Ui.Value.Classes.Input" name="@(n).CompareField" value="@f.CompareField"></label>
+    </div></details>
+    <details open="@(f.Type == "file")"><summary>Belge kısıtları</summary>
+    <p>Belge sorusunu grubun dışında oluşturun. Boş bırakılan değerler sunucu sınırlarını kullanır.</p>
+    <div class="sb-row">
+    <label class="@Ui.Value.Classes.Label">İzin verilen uzantılar <input class="@Ui.Value.Classes.Input" name="@(n).AllowedExtensions" value="@f.AllowedExtensions" placeholder=".jpg,.jpeg,.png,.pdf"></label>
+    <label class="@Ui.Value.Classes.Label">En yüksek boyut (bayt) <input type="number" class="@Ui.Value.Classes.Input" name="@(n).MaxSizeBytes" value="@f.MaxSizeBytes" min="1" max="5242880" placeholder="5242880"></label>
+    </div></details>
     @if (editable)
     {
     <button class="@Ui.Value.Classes.SecondaryButton" name="command" value="up:@i" formnovalidate>Yukarı</button><button class="@Ui.Value.Classes.SecondaryButton" name="command" value="down:@i" formnovalidate>Aşağı</button>
@@ -73,12 +129,24 @@ else
 @if (Model.Preview)
 {
 <section aria-label="Önizleme"><h2>@Model.Title</h2><p>Salt okunur önizleme. Koşullu alanlar, görünme koşullarıyla gösterilir.</p>
-@foreach (var f in Model.Fields.Where(f => f.Type != "container")) {
-<fieldset disabled><legend>@f.Label @(f.Required ? "(zorunlu)" : "")</legend>
-@if (!string.IsNullOrEmpty(f.When)) { <p>Yalnızca @f.When = @f.EqualsValue olduğunda görünür.</p> }
-@if (f.Type is "radio" or "selectboxes") { @foreach (var choice in (f.Choices ?? "").Split('\n')) { <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Input" type="@(f.Type == "radio" ? "radio" : "checkbox")">@choice.Split('|').Last()</label> } }
-else if (f.Type == "textarea") { <textarea class="@Ui.Value.Classes.Input" aria-label="@f.Label"></textarea> } else { <input class="@Ui.Value.Classes.Input" aria-label="@f.Label"> }
-</fieldset> }
+@for (var step = 0; step < Math.Max(1, Model.Steps.Count); step++)
+{
+    if (Model.Steps.Count != 0) { <h3>@(step + 1). @Model.Steps[step].Title</h3> }
+    @foreach (var f in Model.PreviewFields(step))
+    {
+        if (f.Type == "container") { <h4>@f.Label</h4> continue; }
+        <fieldset disabled><legend>@f.Label @(f.Required ? "(zorunlu)" : "")</legend>
+        @if (f.When != null) { <p>@f.When = @f.EqualsValue olduğunda görünür.</p> }
+        @if (f.RequiredWhen != null) { <p>@f.RequiredWhen = @f.RequiredValue olduğunda zorunlu.</p> }
+        @if (f.Type is "radio" or "selectboxes")
+        {
+            @foreach (var choice in f.ReadChoices()) { <label class="@Ui.Value.Classes.Label"><input class="@Ui.Value.Classes.Check" type="@(f.Type == "radio" ? "radio" : "checkbox")">@choice.Label</label> }
+        }
+        else if (f.Type == "textarea") { <textarea class="@Ui.Value.Classes.Input" rows="@f.Rows" aria-label="@f.Label"></textarea> }
+        else { <input class="@Ui.Value.Classes.Input" type="@(f.Type == "textfield" ? "text" : f.Type)" min="@f.Min" max="@f.Max" accept="@f.AllowedExtensions" aria-label="@f.Label"> }
+        </fieldset>
+    }
+}
 </section>
 }
 </div>

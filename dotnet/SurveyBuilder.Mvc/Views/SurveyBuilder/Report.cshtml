@@ -4,11 +4,7 @@
 @{ Layout = "~/Views/Shared/_SurveyShell.cshtml"; ViewData["Title"] = "Anket sonuçları"; }
 <div>@{ ViewData["SurveyHeading"] = "Anket sonuçları"; }<a href="@Url.Content($"~/{RouteSettings.Value.Builder}/edit/" + Model.Id)">Ankete dön</a>
 <p>Toplam cevap: @Model.Statistics.Responses</p>
-@foreach (var question in Model.Statistics.Questions) {
-<section><h2>@question.Label</h2><p>Cevaplayan: @question.Answered</p><ul>
-@foreach (var choice in question.Choices) { <li>@choice.Key: @choice.Value</li> }
-</ul></section>
-}
+@await Html.PartialAsync("~/Views/Shared/_SurveyStatistics.cshtml", Model.Statistics)
 <h2>Cevaplar</h2><a href="@Url.Content($"~/{RouteSettings.Value.Builder}/report/{Model.Id}/{Model.VersionId}/csv?skip={Model.Skip}")">Bu sayfayı CSV indir</a>
 @foreach (var response in Model.Page.Items) {
 <article><h3>@response.SubjectId</h3><time>@response.SubmittedAt.ToString("O")</time><pre class="sb-answer">@response.Answers.GetRawText()</pre></article>

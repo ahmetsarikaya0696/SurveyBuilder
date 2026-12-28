@@ -1,4 +1,4 @@
-# SurveyBuilder UI 0.3.0-preview.6
+# SurveyBuilder UI
 
 ## 2. MVC
 
@@ -9,6 +9,10 @@ Web SDK kullanan MVC csproj PropertyGroup içine ekleyin.
 ```
 
 Restore ve rebuild yapın. Test SDK'sı 10.0.405. Testte Microsoft.AspNetCore.App.Internal.Assets 10.0.16 kullanıldı. Farklı bir SDK farklı bir paket sürümü isterse SDK'nın istediği sürümü yerel kaynağa ekleyin. JS dosyasını elle kopyalamayın.
+
+Bildirimsel kuralları ana formda düzenleyin. C# editörü varsayılan olarak kapalıdır. Yalnızca yetkili geliştiricilere açmak için `Survey:Ui:EnableDeveloperEditor` değerini `true` yapın. Aşağıdaki `MapBlazorHub` kaydı yalnızca bu editörü kullanan klasik MVC host'ları için gereklidir.
+
+Başlıklarda, etiketlerde ve düzenli ifadelerde satır sonları veya denetim karakterleri varsa editör metni tek satırlık bir JSON dizesi olarak gösterir. Örneğin `yes|json:"İlk satır\nİkinci satır"` tek seçenektir. Metnin kendisi `json:` ile başlıyorsa `json:"json:örnek"` yazın. Bu önek olmadan yazılan düzenli ifadelerde ters eğik çizgiler aynen korunur. Karakter sınırları çözümlenmiş metne uygulanır.
 
 Mevcut endpoint kayıtlarının yanına eksik olanları birer kez ekleyin. Mevcut middleware sırasını, YetkiNet ve CSRF ayarlarını koruyun.
 
@@ -70,7 +74,7 @@ builder.Services.Configure<SurveyUiOptions>(ui =>
 });
 ```
 
-MudBlazor gibi bileşen tabanlı görünümler için dotnet/samples/UiChecks/Demo.razor örneğini izleyin. Örnekteki rastgele kimliği gerçek SurveyId ile değiştirin. Tema tek formda Theme parametresiyle de verilebilir. HeaderTemplate, SubmitTemplate, ValidationTemplate, StepperTemplate, QuestionTemplate, TextTemplate, RadioTemplate, SelectTemplate ve CheckboxTemplate isteğe bağlıdır. QuestionTemplate türe özel şablon verilmediğinde kullanılır. TextTemplate çok satırlı alanları da kapsar. q.Field ile şema bilgisine, q.Value ve q.SetValue ile metne, q.Selected ve q.SetChoice ile çoklu seçime erişin. Özel şablonda etiket, zorunluluk ve erişilebilirliği koruyun. ValidationTemplate API alan hatalarını gösterir. QuestionsPerStep sıfırsa tek sayfa, pozitifse görünür üst düzey alan sayısına göre adımlar oluşur. Gruplar bölünmez. Doğrulama gönderimde yapılır.
+MudBlazor gibi bileşen tabanlı görünümler için dotnet/samples/UiChecks/Demo.razor örneğini izleyin. Örnekteki rastgele kimliği gerçek SurveyId ile değiştirin. Tema tek formda Theme parametresiyle de verilebilir. HeaderTemplate, SubmitTemplate, ValidationTemplate, StepperTemplate, QuestionTemplate, TextTemplate, RadioTemplate, SelectTemplate ve CheckboxTemplate isteğe bağlıdır. QuestionTemplate türe özel şablon verilmediğinde kullanılır. TextTemplate çok satırlı alanları da kapsar. q.Field ile şema bilgisine, q.Value ve q.SetValue ile metne, q.Selected ve q.SetChoice ile çoklu seçime erişin. Özel şablonda etiket, zorunluluk ve erişilebilirliği koruyun. ValidationTemplate API alan hatalarını gösterir. Düz anketlerde QuestionsPerStep sıfırsa tek sayfa, pozitifse görünür üst düzey alan sayısına göre adımlar oluşur. Gruplar bölünmez. Adımlı şemalarda QuestionsPerStep dikkate alınmaz. Sunucu adım sırasını doğrular. Son adım önizlemede kaydedilir. `SurveyRunner`, `SurveyReadOnly` ve `SurveyDialog` örnekleri [Blazor kılavuzunda](../SurveyBuilder.Blazor/README.md) yer alır.
 
 ## 4. Kontrol
 
